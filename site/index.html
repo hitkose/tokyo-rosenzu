@@ -97,7 +97,7 @@ function lc(hex){if(!dark)return hex;if(colCache.has(hex))return colCache.get(he
   const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,lum=(.299*r+.587*g+.114*b)/255;
   const k=lum<.45?.45:0,f=x=>Math.round(x+(255-x)*k),out=`rgb(${f(r)},${f(g)},${f(b)})`;colCache.set(hex,out);return out}
 
-let v={x:0,y:0,u:3},state={g:null,line:null},anim=0,raf=0;
+let v={x:0,y:0,u:3},state={g:null,line:null},anim=0,raf=0,labelHits=[];
 const req=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})};
 const wCache=new Map();
 function draw(){const W=cv.clientWidth,H=cv.clientHeight,u=v.u;if(!W)return;
@@ -121,13 +121,13 @@ function draw(){const W=cv.clientWidth,H=cv.clientHeight,u=v.u;if(!W)return;
     const sel=g.i===state.g,onl=hl!==null&&g.l.includes(hl);
     if(!sel&&!onl&&(g.l.length<min||hl!==null))continue;
     cand.push({g,sx,sy,p:sel?1e4:(onl?100:0)+g.l.length+(g.o?-.5:0)})}
-  cand.sort((a,b)=>b.p-a.p);const boxes=[],hh=hdr.offsetHeight;
+  cand.sort((a,b)=>b.p-a.p);const boxes=[],hh=hdr.offsetHeight;labelHits=[];
   ctx.textAlign='left';ctx.textBaseline='middle';ctx.lineJoin='round';
   for(const c of cand.slice(0,400)){const tier=c.p>=1e4?2:c.g.l.length>=4?1:0,fs=[12,13,16][tier],fw=['500','700','700'][tier];
     ctx.font=`${fw} ${fs}px ${FF}`;const key=c.g.i+'|'+tier;let w=wCache.get(key);if(w===undefined){w=ctx.measureText(c.g.n).width;wCache.set(key,w)}
     const o=r0+(tier===2?9:5),pos=[[c.sx+o,c.sy-fs/2],[c.sx-o-w,c.sy-fs/2],[c.sx-w/2,c.sy-o-fs],[c.sx-w/2,c.sy+o]];
     let ok=null;for(const [bx,by] of pos){const b=[bx-2,by-2,bx+w+2,by+fs+2];if(b[1]<hh&&tier<2)continue;if(!boxes.some(q=>b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1])){ok=b;break}}
-    if(!ok)continue;boxes.push(ok);const tx=ok[0]+2,ty=ok[1]+2+fs/2;
+    if(!ok)continue;boxes.push(ok);labelHits.push({b:ok,i:c.g.i});const tx=ok[0]+2,ty=ok[1]+2+fs/2;
     ctx.lineWidth=4;ctx.strokeStyle=C.bg;ctx.strokeText(c.g.n,tx,ty);ctx.fillStyle=c.g.o?C.mute:C.ink;ctx.fillText(c.g.n,tx,ty)}
 }
 function fit(ids,minU=.35){const W=cv.clientWidth,H=cv.clientHeight,open=!sheet.classList.contains('off'),wide=innerWidth>=900;
@@ -175,8 +175,12 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&document.activeElement!==q)d
 
 // パン・ピンチ・ホイール・タップ
 const pts=new Map();let moved=false,startP=null;
+// 駅の丸のすぐ近く(10px以内)を最優先、次に駅名ラベル(上下左右に6px広げる)、最後に22px以内で一番近い駅
 function hit(x,y){const W=cv.clientWidth,H=cv.clientHeight;let best=null,bd=22;
-  for(const g of G){const d=Math.hypot((g.x-v.x)/v.u+W/2-x,(g.y-v.y)/v.u+H/2-y);if(d<bd){bd=d;best=g.i}}return best}
+  for(const g of G){const d=Math.hypot((g.x-v.x)/v.u+W/2-x,(g.y-v.y)/v.u+H/2-y);if(d<bd){bd=d;best=g.i}}
+  if(best!==null&&bd<10)return best;
+  for(let k=labelHits.length-1;k>=0;k--){const {b,i}=labelHits[k];if(x>b[0]-6&&x<b[2]+6&&y>b[1]-6&&y<b[3]+6)return i}
+  return best}
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});cancelAnimationFrame(anim);res.innerHTML='';
   if(pts.size===1){moved=false;startP={x:e.clientX,y:e.clientY}}else moved=true});
 cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const W=cv.clientWidth,H=cv.clientHeight;
