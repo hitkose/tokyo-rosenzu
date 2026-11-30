@@ -2,12 +2,12 @@
 // - アプリ本体・data.json: ネット優先（更新がすぐ届くように）。つながらなければ保存したものを使う
 // - MapLibre（バージョン固定）・Webフォント・地理院のグリフ: 保存したものを優先
 // - 地理院タイル: 保存しない（そのまま通す）
-const CACHE='rosenzu-v1';
+const CACHE='rosenzu-v2';  // 同じドメインの別アプリ（tokyo-rosenzu / shutoken-rosenzu）とキャッシュを分ける
 const CORE=['./','./data.json','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png','./icons/favicon-32.png'];
 const STATIC=/^https:\/\/(cdn\.jsdelivr\.net\/npm\/maplibre-gl@|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/|maps\.gsi\.go\.jp\/xyz\/noto-jp\/)/;
 
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('rosenzu-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
   const r=e.request;if(r.method!=='GET')return;
   const u=new URL(r.url);
