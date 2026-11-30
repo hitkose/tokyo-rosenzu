@@ -139,9 +139,15 @@ readColors();
 const pt=(lo,la)=>({type:'Point',coordinates:[lo,la]});
 const ST={type:'FeatureCollection',features:G.map(g=>{const c=L[g.l[0]].c;
   return{type:'Feature',id:g.i,geometry:pt(g.lo,g.la),properties:{i:g.i,n:g.n,nl:g.l.length,tr:g.l.length>1?1:0,o:g.o?1:0,pr:g.l.length-(g.o?.5:0),lc:c,lcd:lighten(c)}}})};
-const LINES={type:'FeatureCollection',features:L.map(l=>({type:'Feature',properties:{i:l.i,c:l.c,cd:lighten(l.c)},
-  geometry:{type:'MultiLineString',coordinates:l.e.map(([a,b],k)=>{const q=l.g&&l.g[k];if(q){const o=[];for(let m=0;m<q.length;m+=2)o.push([q[m+1],q[m]]);return o}
-    return[[l.s[a][2],l.s[a][1]],[l.s[b][2],l.s[b][1]]]})}}))};
+// 路線の線形。同じ区間を走る路線を並べて描くため、ずらし量 s（線幅の半分単位、正なら進行方向の右）ごとに分ける
+const LINES={type:'FeatureCollection',features:L.flatMap(l=>{const by=new Map();
+  l.e.forEach(([a,b],k)=>{const q=l.g&&l.g[k],w=(l.w&&l.w[k])||[0,0];
+    if(!q){if(!by.has(0))by.set(0,[]);by.get(0).push([[l.s[a][2],l.s[a][1]],[l.s[b][2],l.s[b][1]]]);return}
+    const n=q.length/2;
+    for(let m=0;m<w.length;m+=2){const i0=w[m],i1=m+2<w.length?w[m+2]:n-1,v=w[m+1],o=[];
+      for(let i=i0;i<=i1;i++)o.push([q[2*i+1],q[2*i]]);
+      if(o.length>1){if(!by.has(v))by.set(v,[]);by.get(v).push(o)}}});
+  return[...by].map(([v,cs])=>({type:'Feature',properties:{i:l.i,c:l.c,cd:lighten(l.c),s:v},geometry:{type:'MultiLineString',coordinates:cs}}))})};
 const WA={};G.forEach(g=>{if(!g.o)(WA[g.w]=WA[g.w]||[]).push(g)});
 const WARDS={type:'FeatureCollection',features:Object.entries(WA).map(([n,a])=>({type:'Feature',properties:{n},
   geometry:pt(a.reduce((s,g)=>s+g.lo,0)/a.length,a.reduce((s,g)=>s+g.la,0)/a.length)}))};
@@ -153,6 +159,8 @@ const ZS={hideSingle:zOf(4),wardOff:zOf(1.2),lab4:zOf(3.5),lab2:zOf(1.8),lab1:zO
 const R0=[10,1.6,11,2.0,12,3.0,13,4.6,16,5.6]; // ズームごとの駅の半径
 const byZoom=f=>{const o=['interpolate',['linear'],['zoom']];for(let k=0;k<R0.length;k+=2)o.push(R0[k],f(R0[k+1],R0[k]));return o};
 const LW=['interpolate',['linear'],['zoom'],10,2.2,11,3,12.5,4.5,13.5,6,16,8],LWH=['interpolate',['linear'],['zoom'],10,5.2,11,6,12.5,7.5,13.5,9,16,11];
+// 横にずらす量（線幅の半分 × s）。線幅と同じ間隔で並ぶ
+const LOFF=['interpolate',['linear'],['zoom'],10,['*',['get','s'],1.1],11,['*',['get','s'],1.5],12.5,['*',['get','s'],2.25],13.5,['*',['get','s'],3],16,['*',['get','s'],4]];
 
 let state={g:null,line:null};
 const hlIds=()=>state.line===null?null:L[state.line].order;
@@ -173,8 +181,8 @@ const style={version:8,glyphs:'https://maps.gsi.go.jp/xyz/noto-jp/{fontstack}/{r
     {id:'bg',type:'background',paint:{'background-color':C.bg}},
     {id:'pale',type:'raster',source:'pale'},
     {id:'wards',type:'symbol',source:'wards',maxzoom:ZS.wardOff,layout:{'text-field':['get','n'],'text-font':FB,'text-size':['step',['zoom'],13,ZS.hideSingle,15],'text-allow-overlap':true,'text-ignore-placement':true}},
-    {id:'lines',type:'line',source:'lines',layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':LW}},
-    {id:'line-hl',type:'line',source:'lines',filter:['==',['get','i'],-1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':LWH}},
+    {id:'lines',type:'line',source:'lines',layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LW}},
+    {id:'line-hl',type:'line',source:'lines',filter:['==',['get','i'],-1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LWH}},
     {id:'st',type:'circle',source:'st'},
     {id:'sel-o',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+6)}},
     {id:'sel-i',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+2)}},

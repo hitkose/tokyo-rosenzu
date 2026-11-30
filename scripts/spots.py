@@ -1,4 +1,4 @@
-"""手順3: Wikidata の検索結果から駅ごとの名所(1km以内・最大3件)を付けて site/data.json に出力する"""
+"""手順4: Wikidata の検索結果から駅ごとの名所(1km以内・最大3件)を付けて site/data.json に出力する"""
 import csv,json,math,re,collections
 rows=list(csv.DictReader(open('data/raw/wikidata.csv',encoding='utf-8-sig')))
 INC=re.compile('美術館|博物館|科学館|記念館|資料館|神社|寺院|八幡宮|天満宮|東照宮|神宮|水天宮|教会|大聖堂|モスク|公園|庭園|御苑|植物園|動物園|水族館|展望塔|電波塔|ランドマーク|テーマ・パーク|遊園地|劇場|コンサート|ホール|アリーナ|スタジアム|野球場|競技場|屋内競技施設|商店街|電気街|問屋街|参道|交差点|史跡|日本の城|平城|総門|日本建築の門|吊橋|^橋$|塑像|観覧車|ショッピングセンター|複合商業施設|商業施設|建築複合体|離宮|迎賓館|王宮|議事堂|魚市場|国立図書館|ファッションビル|レトロテーマパーク|孔子廟|超高層建築物')
@@ -13,7 +13,7 @@ P=list(best.values())
 # 超高層建築物は単独なら記事数12以上のみ
 P=[p for p in P if not (set(p['t'].split('|'))<= {'超高層建築物','高層建築物','オフィスビル'} and p['k']<12)]
 print(len(P))
-d=json.load(open('build/data.json',encoding='utf-8'))
+d=json.load(open('build/data_off.json',encoding='utf-8'))
 def dist(a,b):
   p=(b['la']-a['la'])*math.pi/180;q=(b['lo']-a['lo'])*math.pi/180
   h=math.sin(p/2)**2+math.cos(a['la']*math.pi/180)*math.cos(b['la']*math.pi/180)*math.sin(q/2)**2
