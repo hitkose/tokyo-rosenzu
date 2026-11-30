@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>東京23区 路線図</title>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 駅の案内サインのように簡潔で迷わない
+   IDEA: 駅構内に掲げられた東京の路線案内図
+   PICTURE: 実座標で描いた23区の全路線が、各社のラインカラーで画面いっぱいに広がる
+   COLOUR and TYPE: 白地（夜は深緑黒）＋各路線のラインカラー、UIは墨色／Zen Kaku Gothic New
+   LAYOUT: 全画面マップ＋上部の検索バー＋下から出るシート（900px以上は右パネル） */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1511);--ink:light-dark(#151a16,#eef2ee);--mute:light-dark(#5b645d,#a3aea6);--faint:light-dark(#c9cfca,#36423b);--line:light-dark(#e2e6e2,#26312b);--card:light-dark(#ffffff,#161e19);--acc:light-dark(#151a16,#eef2ee)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+#map{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
+#map:active{cursor:grabbing}
+header{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:10px 12px;pointer-events:none}
+header>*{pointer-events:auto}
+.badge{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px;box-shadow:0 2px 12px #0002;flex:none}
+.badge b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px}
+.badge span{font-weight:700;padding-right:10px;white-space:nowrap}
+@media(max-width:600px){.badge span{display:none}}
+.search{position:relative;flex:1;max-width:420px}
+.search input{width:100%;height:46px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 18px;font-size:16px;box-shadow:0 2px 12px #0002}
+#results{position:absolute;top:52px;left:0;right:0;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px #0003;list-style:none;margin:0;padding:6px;max-height:60vh;overflow:auto}
+#results:empty{display:none}
+.btn{margin-left:auto;min-height:46px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;box-shadow:0 2px 12px #0002;white-space:nowrap;flex:none}
+:is(.btn,.chip,.row,.x,.nbb,.search input):focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:55%;overflow:auto;background:var(--card);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #0002;padding:6px 18px 28px;transition:transform .25s ease}
+#sheet.off{transform:translateY(110%)}
+.grip{width:40px;height:4px;border-radius:2px;background:var(--line);margin:4px auto 8px}
+@media(min-width:900px){#sheet{left:auto;top:76px;right:14px;bottom:14px;width:380px;max-height:none;border:1px solid var(--line);border-radius:16px}#sheet.off{transform:translateX(120%)}.grip{display:none}}
+.top{display:flex;align-items:flex-start;gap:10px}.top>div{flex:1}
+.x{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;cursor:pointer;font-size:20px;line-height:1}
+.kicker{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.kicker i{width:14px;height:14px;border-radius:50%;background:var(--c)}
+h2{font-size:34px;line-height:1.05;margin:4px 0 0;text-wrap:balance}
+h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px 0 10px;border-radius:999px;border:1px solid var(--line);background:none;cursor:pointer;font-size:15px}
+.chip i,.ln i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--c)}
+.rows{list-style:none;margin:0;padding:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:46px;padding:0 4px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;text-align:left;font-size:16px}
+.row em{font-style:normal;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}
+.row small{color:var(--mute);font-size:13px;margin-left:8px}
+.nb{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.ln{display:flex;align-items:center;gap:8px;font-size:14px}
+.nbs{display:flex;flex-wrap:wrap;gap:6px}
+.nbb{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:none;cursor:pointer;font-size:15px}
+.nbb em{font-style:normal;color:var(--mute);font-size:13px;margin-left:6px;white-space:nowrap}
+.spots{list-style:none;margin:0;padding:0}.spots li{padding:9px 4px;border-bottom:1px solid var(--line)}
+.empty{color:var(--mute);font-size:15px;margin:0}
+.note{font-size:13px;color:var(--mute);margin:22px 0 0}
+#probe{position:absolute;visibility:hidden}
+@media(prefers-reduced-motion:reduce){#sheet{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="map" aria-label="東京23区の路線図。上の検索欄から駅を探せます。"></canvas>
+<header>
+  <div class="badge"><b>23</b><span>東京23区 路線図</span></div>
+  <div class="search"><input id="q" type="search" placeholder="駅名で検索" autocomplete="off" aria-label="駅名で検索"><ul id="results" role="listbox"></ul></div>
+  <button class="btn" id="reset">全体</button>
+</header>
+<section id="sheet" class="off" aria-live="polite"></section>
+<span id="probe"></span>
+<script>
+{
+fetch('data.json').then(r=>r.json()).then(D=>{const L=D.L,G=D.G;
+const rad=Math.PI/180,LAT0=35.69,LNG0=139.74,K=Math.cos(LAT0*rad);
+const PX=lo=>(lo-LNG0)*K*1e4,PY=la=>-(la-LAT0)*1e4;
+G.forEach((g,i)=>{g.i=i;g.x=PX(g.lo);g.y=PY(g.la)});
+L.forEach((l,i)=>{l.i=i;l.p=l.s.map(s=>({g:s[0],x:PX(s[2]),y:PY(s[1])}));l.nb=new Map();
+  for(const [a,b] of l.e){const ga=l.p[a].g,gb=l.p[b].g;if(ga===gb)continue;
+    if(!l.nb.has(ga))l.nb.set(ga,new Set());if(!l.nb.has(gb))l.nb.set(gb,new Set());l.nb.get(ga).add(gb);l.nb.get(gb).add(ga)}
+  l.gp=(l.g||[]).map(a=>{if(!a)return null;const o=[];for(let k=0;k<a.length;k+=2)o.push(PX(a[k+1]),PY(a[k]));return o});
+  const seen=new Set();l.order=l.p.map(p=>p.g).filter(g=>!seen.has(g)&&seen.add(g))});
+const WARDS={};G.forEach(g=>{if(!g.o){(WARDS[g.w]=WARDS[g.w]||[]).push(g)}});
+const WL=Object.entries(WARDS).map(([n,a])=>({n,x:a.reduce((s,g)=>s+g.x,0)/a.length,y:a.reduce((s,g)=>s+g.y,0)/a.length}));
+const dist=(a,b)=>{const p=(b.la-a.la)*rad,q=(b.lo-a.lo)*rad,h=Math.sin(p/2)**2+Math.cos(a.la*rad)*Math.cos(b.la*rad)*Math.sin(q/2)**2;return 12742*Math.asin(Math.sqrt(h))};
+const fmt=d=>d<1?Math.round(d*100)*10+' m':d.toFixed(1)+' km';
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const short=n=>n.replace(/^(東京メトロ|JR)/,'');
+
+const cv=document.getElementById('map'),ctx=cv.getContext('2d'),sheet=document.getElementById('sheet'),hdr=document.querySelector('header'),probe=document.getElementById('probe');
+const FF='"Zen Kaku Gothic New",system-ui,sans-serif';
+let C={},dark=false,dpr=1;
+function readColors(){const g=n=>{probe.style.color=`var(--${n})`;return getComputedStyle(probe).color};
+  C={bg:g('bg'),ink:g('ink'),mute:g('mute'),faint:g('faint')};const m=C.bg.match(/\d+/g)||[255];dark=(+m[0]+ +m[1]+ +m[2])<300;colCache.clear();req()}
+const colCache=new Map();
+function lc(hex){if(!dark)return hex;if(colCache.has(hex))return colCache.get(hex);
+  const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,lum=(.299*r+.587*g+.114*b)/255;
+  const k=lum<.45?.45:0,f=x=>Math.round(x+(255-x)*k),out=`rgb(${f(r)},${f(g)},${f(b)})`;colCache.set(hex,out);return out}
+
+let v={x:0,y:0,u:3},state={g:null,line:null},anim=0,raf=0;
+const req=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})};
+const wCache=new Map();
+function draw(){const W=cv.clientWidth,H=cv.clientHeight,u=v.u;if(!W)return;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  const X=x=>(x-v.x)/u+W/2,Y=y=>(y-v.y)/u+H/2,hl=state.line;
+  if(u>1.2){ctx.font=`700 ${u>4?13:15}px ${FF}`;ctx.fillStyle=C.faint;ctx.textAlign='center';ctx.textBaseline='middle';WL.forEach(w=>ctx.fillText(w.n,X(w.x),Y(w.y)))}
+  const lw=u>4?2.2:u>2?3:u>.9?4.5:6;ctx.lineCap='round';ctx.lineJoin='round';
+  const stroke=(l,w)=>{ctx.strokeStyle=lc(l.c);ctx.lineWidth=w;ctx.beginPath();l.e.forEach(([a,b],k)=>{const q=l.gp[k];if(q){ctx.moveTo(X(q[0]),Y(q[1]));for(let m=2;m<q.length;m+=2)ctx.lineTo(X(q[m]),Y(q[m+1]))}else{ctx.moveTo(X(l.p[a].x),Y(l.p[a].y));ctx.lineTo(X(l.p[b].x),Y(l.p[b].y))}});ctx.stroke()};
+  ctx.globalAlpha=hl!==null?.13:1;L.forEach(l=>{if(l.i!==hl)stroke(l,lw)});
+  if(hl!==null){ctx.globalAlpha=1;stroke(L[hl],lw+3)}
+  const r0=u>4?1.6:u>2?2.4:u>.9?3.4:4.6,on=g=>hl===null||g.l.includes(hl);
+  for(const g of G){const sx=X(g.x),sy=Y(g.y);if(sx<-20||sy<-20||sx>W+20||sy>H+20)continue;
+    if(u>4&&g.l.length<2&&!on(g))continue;
+    ctx.globalAlpha=on(g)?1:.2;let r=g.l.length>1?r0+1.4:r0;if(g.o)r*=.8;
+    ctx.beginPath();ctx.arc(sx,sy,r,0,7);ctx.fillStyle=C.bg;ctx.fill();ctx.lineWidth=u>4?1.2:1.6;ctx.strokeStyle=g.o?C.mute:C.ink;ctx.stroke()}
+  ctx.globalAlpha=1;
+  if(state.g!==null){const g=G[state.g],sx=X(g.x),sy=Y(g.y);ctx.beginPath();ctx.arc(sx,sy,r0+6,0,7);ctx.fillStyle=C.ink;ctx.fill();ctx.beginPath();ctx.arc(sx,sy,r0+2,0,7);ctx.fillStyle=C.bg;ctx.fill()}
+  // ラベル：優先度順に、重ならない位置へ
+  const min=u<.9?1:u<1.8?2:u<3.5?4:7,cand=[];
+  for(const g of G){const sx=X(g.x),sy=Y(g.y);if(sx<-60||sy<-20||sx>W+60||sy>H+20)continue;
+    const sel=g.i===state.g,onl=hl!==null&&g.l.includes(hl);
+    if(!sel&&!onl&&(g.l.length<min||hl!==null))continue;
+    cand.push({g,sx,sy,p:sel?1e4:(onl?100:0)+g.l.length+(g.o?-.5:0)})}
+  cand.sort((a,b)=>b.p-a.p);const boxes=[],hh=hdr.offsetHeight;
+  ctx.textAlign='left';ctx.textBaseline='middle';ctx.lineJoin='round';
+  for(const c of cand.slice(0,400)){const tier=c.p>=1e4?2:c.g.l.length>=4?1:0,fs=[12,13,16][tier],fw=['500','700','700'][tier];
+    ctx.font=`${fw} ${fs}px ${FF}`;const key=c.g.i+'|'+tier;let w=wCache.get(key);if(w===undefined){w=ctx.measureText(c.g.n).width;wCache.set(key,w)}
+    const o=r0+(tier===2?9:5),pos=[[c.sx+o,c.sy-fs/2],[c.sx-o-w,c.sy-fs/2],[c.sx-w/2,c.sy-o-fs],[c.sx-w/2,c.sy+o]];
+    let ok=null;for(const [bx,by] of pos){const b=[bx-2,by-2,bx+w+2,by+fs+2];if(b[1]<hh&&tier<2)continue;if(!boxes.some(q=>b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1])){ok=b;break}}
+    if(!ok)continue;boxes.push(ok);const tx=ok[0]+2,ty=ok[1]+2+fs/2;
+    ctx.lineWidth=4;ctx.strokeStyle=C.bg;ctx.strokeText(c.g.n,tx,ty);ctx.fillStyle=c.g.o?C.mute:C.ink;ctx.fillText(c.g.n,tx,ty)}
+}
+function fit(ids,minU=.35){const W=cv.clientWidth,H=cv.clientHeight,open=!sheet.classList.contains('off'),wide=innerWidth>=900;
+  const bottom=open&&!wide?sheet.offsetHeight:0,right=open&&wide?408:0,top=hdr.offsetHeight,px=48,py=28;
+  const xs=ids.map(i=>G[i].x),ys=ids.map(i=>G[i].y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const aw=Math.max(80,W-right-px*2),ah=Math.max(80,H-top-bottom-py*2),u=Math.min(12,Math.max((x1-x0)/aw,(y1-y0)/ah,minU));
+  return{x:(x0+x1)/2-(px+aw/2-W/2)*u,y:(y0+y1)/2-(top+py+ah/2-H/2)*u,u}}
+function animateTo(t){cancelAnimationFrame(anim);const s={...v},t0=performance.now(),dur=matchMedia('(prefers-reduced-motion: reduce)').matches?0:450;
+  const step=n=>{const k=dur?Math.min(1,(n-t0)/dur):1,e=1-(1-k)**3;v.x=s.x+(t.x-s.x)*e;v.y=s.y+(t.y-s.y)*e;v.u=Math.exp(Math.log(s.u)+(Math.log(t.u)-Math.log(s.u))*e);draw();if(k<1)anim=requestAnimationFrame(step)};
+  anim=requestAnimationFrame(step)}
+
+const chip=l=>`<button class="chip" data-l="${l.i}" style="--c:${l.c}"><i></i>${esc(short(l.n))}</button>`;
+function stationHTML(i){const g=G[i],nbr=new Set();
+  const nbRows=g.l.map(li=>{const l=L[li],ns=[...(l.nb.get(i)||[])];ns.forEach(n=>nbr.add(n));
+    return `<li class="nb"><span class="ln" style="--c:${l.c}"><i></i>${esc(short(l.n))}</span><span class="nbs">${ns.length?ns.map(n=>`<button class="nbb" data-g="${n}">${esc(G[n].n)}<em>${fmt(dist(g,G[n]))}</em></button>`).join(''):'<span class="empty">データ範囲の端です</span>'}</span></li>`}).join('');
+  const near=G.filter(o=>o.i!==i).map(o=>[o,dist(g,o)]).sort((a,b)=>a[1]-b[1]).slice(0,5);
+  const sp=g.sp||[];
+  return `<div class="grip"></div><div class="top"><div><span class="kicker">${g.o?'23区外（隣接駅）':esc(g.w)}</span><h2>${esc(g.n)}</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
+  <h3>乗り入れ路線（${g.l.length}）</h3><div class="chips">${g.l.map(li=>chip(L[li])).join('')}</div>
+  <h3>隣の駅（直線距離）</h3><ul class="rows">${nbRows}</ul>
+  <h3>近くの駅（直線距離）</h3><ul class="rows">${near.map(([o,d])=>`<li><button class="row" data-g="${o.i}"><span>${esc(o.n)}<small>${o.l.length}路線</small></span><em>${fmt(d)}</em></button></li>`).join('')}</ul>
+  <h3>主な名所（1km以内）</h3>${sp.length?`<ul class="spots">${sp.map(p=>`<li>${esc(p)}</li>`).join('')}</ul><p class="note">Wikidataから、駅から1km以内で記事の多い順に表示しています。</p>`:'<p class="empty">まだ登録がありません</p>'}`}
+function lineHTML(li){const l=L[li],n=l.order.filter(g=>!G[g].o).length;
+  return `<div class="grip"></div><div class="top"><div><span class="kicker" style="--c:${l.c}"><i></i>${esc(l.co)}・23区内 ${n}駅</span><h2>${esc(l.n)}</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
+  <h3>駅一覧</h3><ul class="rows">${l.order.map(g=>`<li><button class="row" data-g="${g}"><span>${esc(G[g].n)}<small>${G[g].o?'23区外':esc(G[g].w)}</small></span><em>${G[g].l.length}路線</em></button></li>`).join('')}</ul>
+  <p class="note">23区の外は、隣の1駅までを表示しています。</p>`}
+function open(html){sheet.innerHTML=html;sheet.scrollTop=0;sheet.classList.remove('off')}
+function select(i){state={g:i,line:null};open(stationHTML(i));const ids=[i];G[i].l.forEach(li=>(L[li].nb.get(i)||[]).forEach(n=>ids.push(n)));animateTo(fit(ids,.5))}
+function selectLine(li){state={g:null,line:li};open(lineHTML(li));animateTo(fit(L[li].order,.5))}
+function deselect(){state={g:null,line:null};sheet.classList.add('off');req()}
+function reset(){state={g:null,line:null};sheet.classList.add('off');animateTo(fit(G.filter(g=>!g.o).map(g=>g.i)))}
+
+sheet.addEventListener('click',e=>{const b=e.target.closest('[data-g],[data-l],[data-x]');if(!b)return;
+  if(b.dataset.g!==undefined)select(+b.dataset.g);else if(b.dataset.l!==undefined)selectLine(+b.dataset.l);else deselect()});
+document.getElementById('reset').addEventListener('click',()=>{q.value='';res.innerHTML='';reset()});
+// 検索
+const q=document.getElementById('q'),res=document.getElementById('results');
+let hits=[];
+q.addEventListener('input',()=>{const s=q.value.trim();hits=s?G.filter(g=>g.n.includes(s)).sort((a,b)=>(a.n.indexOf(s)-b.n.indexOf(s))||(b.l.length-a.l.length)).slice(0,12):[];
+  res.innerHTML=s&&!hits.length?'<li class="empty" style="padding:10px">見つかりません</li>':hits.map(g=>`<li><button class="row" data-g="${g.i}"><span>${esc(g.n)}<small>${g.o?'23区外':esc(g.w)}</small></span><em>${g.l.length}路線</em></button></li>`).join('')});
+q.addEventListener('keydown',e=>{if(e.key==='Enter'&&hits[0]){e.preventDefault();pick(hits[0].i)}else if(e.key==='Escape'){q.value='';res.innerHTML=''}});
+res.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b)pick(+b.dataset.g)});
+function pick(i){res.innerHTML='';q.value='';q.blur();select(i)}
+addEventListener('keydown',e=>{if(e.key==='Escape'&&document.activeElement!==q)deselect()});
+
+// パン・ピンチ・ホイール・タップ
+const pts=new Map();let moved=false,startP=null;
+function hit(x,y){const W=cv.clientWidth,H=cv.clientHeight;let best=null,bd=22;
+  for(const g of G){const d=Math.hypot((g.x-v.x)/v.u+W/2-x,(g.y-v.y)/v.u+H/2-y);if(d<bd){bd=d;best=g.i}}return best}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});cancelAnimationFrame(anim);res.innerHTML='';
+  if(pts.size===1){moved=false;startP={x:e.clientX,y:e.clientY}}else moved=true});
+cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const W=cv.clientWidth,H=cv.clientHeight;
+  if(pts.size===1){v.x-=(e.clientX-p.x)*v.u;v.y-=(e.clientY-p.y)*v.u;if(Math.hypot(e.clientX-startP.x,e.clientY-startP.y)>6)moved=true}
+  else if(pts.size===2){const q2=[...pts.entries()].find(([id])=>id!==e.pointerId)[1];
+    const m0={x:(p.x+q2.x)/2,y:(p.y+q2.y)/2},d0=Math.hypot(p.x-q2.x,p.y-q2.y)||1,m1={x:(e.clientX+q2.x)/2,y:(e.clientY+q2.y)/2},d1=Math.hypot(e.clientX-q2.x,e.clientY-q2.y)||1;
+    const wx=v.x+(m0.x-W/2)*v.u,wy=v.y+(m0.y-H/2)*v.u,u=Math.min(12,Math.max(.12,v.u*d0/d1));v={x:wx-(m1.x-W/2)*u,y:wy-(m1.y-H/2)*u,u}}
+  p.x=e.clientX;p.y=e.clientY;req()});
+const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size===0&&!moved&&e.type==='pointerup'){const g=hit(e.clientX,e.clientY);if(g!==null)select(g)}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();cancelAnimationFrame(anim);const W=cv.clientWidth,H=cv.clientHeight;
+  const wx=v.x+(e.clientX-W/2)*v.u,wy=v.y+(e.clientY-H/2)*v.u,u=Math.min(12,Math.max(.12,v.u*Math.exp(e.deltaY*.0015)));
+  v={x:wx-(e.clientX-W/2)*u,y:wy-(e.clientY-H/2)*u,u};req()},{passive:false});
+const ro=new ResizeObserver(()=>{dpr=devicePixelRatio||1;cv.width=Math.round(cv.clientWidth*dpr);cv.height=Math.round(cv.clientHeight*dpr);draw()});ro.observe(cv);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readColors);
+new MutationObserver(readColors).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+document.fonts&&document.fonts.ready.then(()=>{wCache.clear();req()});
+readColors();v=fit(G.filter(g=>!g.o).map(g=>g.i));draw();
+}).catch(e=>{document.getElementById('sheet').classList.remove('off');document.getElementById('sheet').textContent='データを読み込めませんでした: '+e.message});
+}
+</script>
+</body>
+</html>
