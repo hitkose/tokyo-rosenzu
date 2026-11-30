@@ -1,0 +1,4 @@
+<!-- ホーム画面アイコンの元データ。文字は Zen Kaku Gothic New (900)。PNG は scripts ではなく手作業で書き出した -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="#151a16"/>
+<text x="256" y="300" text-anchor="middle" font-family="Zen Kaku Gothic New" font-weight="900" font-size="250" fill="#fff" letter-spacing="-8">23</text>
+<g stroke-width="22" stroke-linecap="round"><path d="M136 360H196" stroke="#80C241"/><path d="M226 360H286" stroke="#F15A22"/><path d="M316 360H376" stroke="#00B2E5"/></g></svg>

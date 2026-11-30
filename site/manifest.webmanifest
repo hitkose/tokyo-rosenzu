@@ -1,0 +1,16 @@
+{
+  "name": "東京23区 路線図",
+  "short_name": "23区路線図",
+  "description": "東京23区の鉄道路線図。駅の乗り入れ路線・隣の駅・名所を表示します。",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#151a16",
+  "theme_color": "#151a16",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
