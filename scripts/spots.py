@@ -23,5 +23,31 @@ for g in d['G']:
   c=sorted([(p['k']*(0.4 if set(p['t'].split('|'))<={'超高層建築物','高層建築物','オフィスビル','建築物','高層キャンパス'} else 1),p['n']) for p in P if dist(g,p)<=1.0],reverse=True)[:3]
   g['sp']=[n for k,n in c]
   if c and not g['o']: cnt+=1
-print('stations with spots',cnt,'/',sum(1 for g in d['G'] if not g['o']))
+print('stations with spots (Wikidata)',cnt,'/',sum(1 for g in d['G'] if not g['o']))
+
+# 手動の上書き・追加（data/manual_spots.csv）
+#   駅名,名所1,名所2,名所3   … その駅の名所を書いたものに置き換える（名所が空なら名所なしにする）
+#   +駅名,名所1,…            … 書いた名所を先頭に置き、残りの枠を Wikidata の名所で埋める
+#   # で始まる行はコメント。同じ名前の駅（浅草・早稲田など）はすべてに当てる
+# 手動で決めた駅には sm を付ける（1: 上書き、2: 追加）。アプリの注記の出し分けに使う
+MAN='data/manual_spots.csv'
+try: lines=open(MAN,encoding='utf-8-sig').read().splitlines()
+except FileNotFoundError: lines=[]
+byname=collections.defaultdict(list)
+for g in d['G']: byname[g['n']].append(g)
+seen,unknown=set(),[]
+for row in csv.reader(lines):
+  if not row or not row[0].strip() or row[0].lstrip().startswith('#'): continue
+  name=row[0].strip();add=name.startswith('+');name=name.lstrip('+').strip()
+  sp=[x.strip() for x in row[1:] if x.strip()]
+  if len(sp)>3: raise SystemExit(f'{MAN}: {name} の名所が4件以上あります（最大3件）')
+  if name=='駅名' and not add: continue  # 見出し行
+  if name in seen: raise SystemExit(f'{MAN}: {name} が2回書かれています')
+  seen.add(name)
+  if name not in byname: unknown.append(name);continue
+  for g in byname[name]:
+    if add: g['sp']=(sp+[x for x in g['sp'] if x not in sp])[:3];g['sm']=2
+    else: g['sp']=sp;g['sm']=1
+if unknown: raise SystemExit(f'{MAN}: 次の駅名が見つかりません: '+'、'.join(unknown))
+print('manual',len(seen),'stations; stations with spots',sum(1 for g in d['G'] if g['sp'] and not g['o']))
 json.dump(d,open('site/data.json','w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))

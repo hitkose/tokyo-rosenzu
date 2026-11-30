@@ -245,7 +245,9 @@ function stationHTML(i){const g=G[i];
   <h3>乗り入れ路線（${g.l.length}）</h3><div class="chips">${g.l.map(li=>chip(L[li])).join('')}</div>
   <h3>隣の駅（直線距離）</h3><ul class="rows">${nbRows}</ul>
   <h3>近くの駅（直線距離）</h3><ul class="rows">${near.map(([o,d])=>`<li><button class="row" data-g="${o.i}"><span>${esc(o.n)}<small>${o.l.length}路線</small></span><em>${fmt(d)}</em></button></li>`).join('')}</ul>
-  <h3>主な名所（1km以内）</h3>${sp.length?`<ul class="spots">${sp.map(p=>`<li>${esc(p)}</li>`).join('')}</ul><p class="note">Wikidataから、駅から1km以内で記事の多い順に表示しています。</p>`:'<p class="empty">まだ登録がありません</p>'}`}
+  <h3>${g.sm?'主な名所':'主な名所（1km以内）'}</h3>${sp.length?`<ul class="spots">${sp.map(p=>`<li>${esc(p)}</li>`).join('')}</ul><p class="note">${SPNOTE[g.sm||0]}</p>`:'<p class="empty">まだ登録がありません</p>'}`}
+// 名所の注記（sm: 0=Wikidata のみ、1=手動で登録、2=手動で登録＋Wikidata）
+const SPNOTE=['Wikidataから、駅から1km以内で記事の多い順に表示しています。','このアプリで選んだ名所です。','このアプリで選んだ名所と、Wikidataから駅の1km以内で記事の多いものを表示しています。'];
 const EXT='target="_blank" rel="noopener"';
 function aboutHTML(){return `<div class="grip"></div><div class="top"><div><span class="kicker">東京23区 路線図</span><h2>このアプリについて</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
   <div class="about">
