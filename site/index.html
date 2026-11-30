@@ -71,6 +71,8 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
 .opt{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:none;cursor:pointer;font-size:15px}
 .opt[aria-pressed=true]{border:2px solid var(--ink);font-weight:700}
 .opt svg{flex:none;width:34px;height:20px}
+.about-btn{width:100%;margin-top:18px}
+.about p{margin:0 0 10px;font-size:15px}.about ul{margin:0 0 6px;padding-left:1.2em}.about li{font-size:14px;margin:0 0 8px}.about a{color:var(--ink)}
 .opt:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){#sheet{transition:none}}
 </style>
@@ -99,6 +101,7 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
     <button class="opt" data-v="line"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10H34" stroke="#00A7DB" stroke-width="4"/><circle cx="17" cy="10" r="6" fill="var(--bg)" stroke="#00A7DB" stroke-width="2.5"/></svg>路線の色</button>
     <button class="opt" data-v="small"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10H34" stroke="#00A7DB" stroke-width="4"/><circle cx="17" cy="10" r="3.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/></svg>小さめ</button>
   </div>
+  <button class="opt about-btn" data-about>このアプリについて・出典</button>
 </section>
 <section id="sheet" class="off" aria-live="polite"></section>
 <span id="probe"></span>
@@ -164,7 +167,7 @@ const LAB_IDS=[...LABELS.map(x=>x[0]),'lab-line','lab-sel'];
 
 const GSI='<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
 const style={version:8,glyphs:'https://maps.gsi.go.jp/xyz/noto-jp/{fontstack}/{range}.pbf',
-  sources:{pale:{type:'raster',tiles:['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],tileSize:256,minzoom:5,maxzoom:18,attribution:GSI},
+  sources:{pale:{type:'raster',tiles:['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],tileSize:256,minzoom:9,maxzoom:18,attribution:GSI},
     lines:{type:'geojson',data:LINES},st:{type:'geojson',data:ST},wards:{type:'geojson',data:WARDS}},
   layers:[
     {id:'bg',type:'background',paint:{'background-color':C.bg}},
@@ -189,7 +192,7 @@ const map=new maplibregl.Map({container:mapEl,style,bounds:bbox(allIds),fitBound
   dragRotate:false,pitchWithRotate:false,touchPitch:false,attributionControl:false,
   localIdeographFontFamily:'"Zen Kaku Gothic New", sans-serif'});
 map.touchZoomRotate.disableRotation();map.keyboard.disableRotation();
-const attr=new maplibregl.AttributionControl({compact:false});map.addControl(attr,'bottom-right');
+const attr=new maplibregl.AttributionControl({compact:false,customAttribution:'<a href="#about" data-about>出典・ライセンス</a>'});map.addControl(attr,'bottom-right');
 await new Promise(r=>map.once('load',r));
 
 // ---- 見た目を今の状態・テーマ・設定に合わせる ----
@@ -243,6 +246,29 @@ function stationHTML(i){const g=G[i];
   <h3>隣の駅（直線距離）</h3><ul class="rows">${nbRows}</ul>
   <h3>近くの駅（直線距離）</h3><ul class="rows">${near.map(([o,d])=>`<li><button class="row" data-g="${o.i}"><span>${esc(o.n)}<small>${o.l.length}路線</small></span><em>${fmt(d)}</em></button></li>`).join('')}</ul>
   <h3>主な名所（1km以内）</h3>${sp.length?`<ul class="spots">${sp.map(p=>`<li>${esc(p)}</li>`).join('')}</ul><p class="note">Wikidataから、駅から1km以内で記事の多い順に表示しています。</p>`:'<p class="empty">まだ登録がありません</p>'}`}
+const EXT='target="_blank" rel="noopener"';
+function aboutHTML(){return `<div class="grip"></div><div class="top"><div><span class="kicker">東京23区 路線図</span><h2>このアプリについて</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
+  <div class="about">
+  <h3>使い方</h3>
+  <p>駅をタップすると、乗り入れ路線・隣の駅・近くの駅・主な名所を表示します。路線名を押すと、その路線の駅一覧を表示します。距離はすべて直線距離です。</p>
+  <p>データには誤りや古い情報が含まれる場合があります。ラインカラーは各社の色に近い値を設定したもので、公式の色とは異なる場合があります。</p>
+  <h3>出典</h3>
+  <ul>
+  <li>駅・路線: <a href="https://ekidata.jp/" ${EXT}>駅データ.jp</a> のデータを加工して作成</li>
+  <li>線路の形状: 「国土数値情報（鉄道データ）」（国土交通省）（<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html" ${EXT}>https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html</a>）を加工して作成</li>
+  <li>背景地図: <a href="https://maps.gsi.go.jp/development/ichiran.html" ${EXT}>地理院タイル</a>（淡色地図）を加工して作成（色・明るさを調整）</li>
+  <li>名所: <a href="https://www.wikidata.org/" ${EXT}>Wikidata</a>（CC0）</li>
+  </ul>
+  <p class="note">このアプリは個人が作成したもので、国土交通省・国土地理院・鉄道事業者が作成したものではありません。</p>
+  <h3>ソフトウェア・フォント</h3>
+  <ul>
+  <li><a href="https://maplibre.org/" ${EXT}>MapLibre GL JS</a>（BSD 3-Clause License）</li>
+  <li>Zen Kaku Gothic New（SIL Open Font License）</li>
+  <li>Noto Sans CJK JP（SIL Open Font License、国土地理院の配信を利用）</li>
+  </ul>
+  <h3>ソースコード</h3>
+  <p><a href="https://github.com/hitkose/tokyo-rosenzu" ${EXT}>github.com/hitkose/tokyo-rosenzu</a></p>
+  </div>`}
 function lineHTML(li){const l=L[li],n=l.order.filter(g=>!G[g].o).length;
   return `<div class="grip"></div><div class="top"><div><span class="kicker" style="--c:${l.c}"><i></i>${esc(l.co)}・23区内 ${n}駅</span><h2>${esc(l.n)}</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
   <h3>駅一覧</h3><ul class="rows">${l.order.map(g=>`<li><button class="row" data-g="${g}"><span>${esc(G[g].n)}<small>${G[g].o?'23区外':esc(G[g].w)}</small></span><em>${G[g].l.length}路線</em></button></li>`).join('')}</ul>
@@ -255,6 +281,9 @@ function select(i){state={g:i,line:null};open(stationHTML(i));paint();const ids=
 function selectLine(li){state={g:null,line:li};open(lineHTML(li));paint();fit(L[li].order,.5)}
 function deselect(){state={g:null,line:null};sheet.classList.add('off');placeAttr();paint()}
 function reset(){deselect();fit(allIds)}
+// 「このアプリについて」は地図を動かさずにシートで開く
+function showAbout(){state={g:null,line:null};open(aboutHTML());paint()}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-about],a[href="#about"]');if(!a)return;e.preventDefault();toggleSettings(false);showAbout()});
 addEventListener('resize',placeAttr);
 
 sheet.addEventListener('click',e=>{const b=e.target.closest('[data-g],[data-l],[data-x]');if(!b)return;
@@ -276,7 +305,7 @@ function showPref(){setp.querySelectorAll('[data-pref]').forEach(grp=>grp.queryS
 function savePref(){try{localStorage.setItem('rosenzu-pref',JSON.stringify(pref))}catch(e){}}
 function toggleSettings(show){setp.hidden=!show;setbtn.setAttribute('aria-expanded',show)}
 setbtn.addEventListener('click',()=>{toggleSettings(setp.hidden);res.innerHTML=''});
-setp.addEventListener('click',e=>{const b=e.target.closest('.opt');if(!b)return;const k=b.closest('[data-pref]').dataset.pref;pref[k]=b.dataset.v;savePref();showPref();
+setp.addEventListener('click',e=>{const b=e.target.closest('[data-pref] .opt');if(!b)return;const k=b.closest('[data-pref]').dataset.pref;pref[k]=b.dataset.v;savePref();showPref();
   if(k==='theme'){if(pref.theme==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=pref.theme}else paint()});
 // パネルの外を押したら閉じるだけにする（地図を押しても駅は選ばない。ドラッグは効く）
 let swallow=false;
