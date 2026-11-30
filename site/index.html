@@ -67,7 +67,7 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
 #settings[hidden]{display:none}
 #settings h3:first-of-type{margin-top:10px}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.seg.icons{grid-template-columns:repeat(2,1fr)}
+.seg.icons,.seg.two{grid-template-columns:repeat(2,1fr)}
 .opt{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:none;cursor:pointer;font-size:15px}
 .opt[aria-pressed=true]{border:2px solid var(--ink);font-weight:700}
 .opt svg{flex:none;width:34px;height:20px}
@@ -87,6 +87,10 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
   <h3>画面の色</h3>
   <div class="seg" data-pref="theme">
     <button class="opt" data-v="auto">自動</button><button class="opt" data-v="light">ライト</button><button class="opt" data-v="dark">ダーク</button>
+  </div>
+  <h3>背景地図</h3>
+  <div class="seg two" data-pref="map">
+    <button class="opt" data-v="on">表示</button><button class="opt" data-v="off">非表示</button>
   </div>
   <h3>駅のアイコン</h3>
   <div class="seg icons" data-pref="icon">
@@ -119,8 +123,8 @@ const short=n=>n.replace(/^(東京メトロ|JR)/,'');
 
 // ---- 色 ----
 let C={},dark=false;
-const pref={theme:'auto',icon:'ring'};
-try{const p=JSON.parse(localStorage.getItem('rosenzu-pref')||'{}');if(['auto','light','dark'].includes(p.theme))pref.theme=p.theme;if(['ring','dot','line','small'].includes(p.icon))pref.icon=p.icon}catch(e){}
+const pref={theme:'auto',icon:'ring',map:'on'};
+try{const p=JSON.parse(localStorage.getItem('rosenzu-pref')||'{}');if(['auto','light','dark'].includes(p.theme))pref.theme=p.theme;if(['ring','dot','line','small'].includes(p.icon))pref.icon=p.icon;if(['on','off'].includes(p.map))pref.map=p.map}catch(e){}
 // ダークモード用に暗いラインカラーを明るくする
 function lighten(hex){const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,lum=(.299*r+.587*g+.114*b)/255;
   const k=lum<.45?.45:0,f=x=>Math.round(x+(255-x)*k);return `rgb(${f(r)},${f(g)},${f(b)})`}
@@ -193,7 +197,8 @@ function paint(){
   const ids=hlIds(),sel=state.g??-1,inL=ids?['in',['get','i'],['literal',ids]]:true;
   const set=(l,k,v)=>map.setPaintProperty(l,k,v),lay=(l,k,v)=>map.setLayoutProperty(l,k,v);
   set('bg','background-color',C.bg);
-  // 背景地図: ダークでは白黒を反転して暗くする
+  // 背景地図: 設定で非表示にできる。ダークでは白黒を反転して暗くする
+  lay('pale','visibility',pref.map==='off'?'none':'visible');
   set('pale','raster-saturation',dark?-1:-.5);set('pale','raster-brightness-min',dark?.42:0);set('pale','raster-brightness-max',dark?.07:1);
   set('pale','raster-opacity',dark?1:.55);set('pale','raster-contrast',dark?.1:0);
   set('wards','text-color',C.mute);set('wards','text-opacity',.55);set('wards','text-halo-color',C.bg);set('wards','text-halo-width',1.5);
