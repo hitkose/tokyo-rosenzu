@@ -45,7 +45,7 @@ for g in gkeys:
   ws=[ward(act[c]) for c in mem];w=next((x for x in ws if x),'')
   G.append({'n':s0['station_name'],'w':w,'la':round(sum(float(act[c]['lat']) for c in mem)/len(mem),5),'lo':round(sum(float(act[c]['lon']) for c in mem)/len(mem),5),'l':[],'o':0 if w else 1})
 L=[]
-GEO=json.load(open('build/geo.json'))
+GEO=json.load(open('build/geo.json',encoding='utf-8'))
 for li,l in enumerate(lines):
   cs=sorted({c for e in edges[l] for c in e},key=lambda c:(int(act[c]['e_sort'] or c),int(c)))
   ix={c:i for i,c in enumerate(cs)}
@@ -56,5 +56,5 @@ for li,l in enumerate(lines):
     if li not in gl: gl.append(li)
 d={'L':L,'G':G}
 s=json.dumps(d,ensure_ascii=False,separators=(',',':'))
-open('build/data.json','w').write(s)
+open('build/data.json','w',encoding='utf-8').write(s)
 print(len(G),sum(1-g['o'] for g in G),len(s))

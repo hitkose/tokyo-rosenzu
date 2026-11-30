@@ -13,7 +13,7 @@ P=list(best.values())
 # 超高層建築物は単独なら記事数12以上のみ
 P=[p for p in P if not (set(p['t'].split('|'))<= {'超高層建築物','高層建築物','オフィスビル'} and p['k']<12)]
 print(len(P))
-d=json.load(open('build/data.json'))
+d=json.load(open('build/data.json',encoding='utf-8'))
 def dist(a,b):
   p=(b['la']-a['la'])*math.pi/180;q=(b['lo']-a['lo'])*math.pi/180
   h=math.sin(p/2)**2+math.cos(a['la']*math.pi/180)*math.cos(b['la']*math.pi/180)*math.sin(q/2)**2
@@ -24,4 +24,4 @@ for g in d['G']:
   g['sp']=[n for k,n in c]
   if c and not g['o']: cnt+=1
 print('stations with spots',cnt,'/',sum(1 for g in d['G'] if not g['o']))
-json.dump(d,open('site/data.json','w'),ensure_ascii=False,separators=(',',':'))
+json.dump(d,open('site/data.json','w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))

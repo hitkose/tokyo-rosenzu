@@ -98,4 +98,4 @@ for l,es in edges.items():
     r=dp([tuple(p) for p in r])
     geo[f'{l}|{a}|{b}']=[[round(35.69+y/110.57,5),round(139.74+x/(K*111.32),5)] for x,y in r]
 print(stats,sum(len(v) for v in geo.values()))
-json.dump(geo,open('build/geo.json','w'),ensure_ascii=False,separators=(',',':'))
+json.dump(geo,open('build/geo.json','w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
