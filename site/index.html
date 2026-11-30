@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>東京23区 路線図</title>
 <script>try{const t=JSON.parse(localStorage.getItem('rosenzu-pref')||'{}').theme;if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.20.0/dist/maplibre-gl.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 駅の案内サインのように簡潔で迷わない
@@ -18,8 +19,10 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow:hidden}
 button,input{font:inherit;color:inherit}
-#map{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
-#map:active{cursor:grabbing}
+#map{position:fixed;inset:0;background:var(--bg)}
+.maplibregl-ctrl-bottom-right{transition:bottom .25s ease}
+.maplibregl-ctrl.maplibregl-ctrl-attrib{background:color-mix(in srgb,var(--card) 85%,transparent);color:var(--mute);font:11px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif}
+.maplibregl-ctrl-attrib a{color:var(--ink)}
 header{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:10px 12px;pointer-events:none}
 header>*{pointer-events:auto}
 .badge{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px;box-shadow:0 2px 12px #0002;flex:none}
@@ -73,7 +76,7 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
 </style>
 </head>
 <body>
-<canvas id="map" aria-label="東京23区の路線図。上の検索欄から駅を探せます。"></canvas>
+<div id="map" role="region" aria-label="東京23区の路線図。上の検索欄から駅を探せます。"></div>
 <header>
   <div class="badge"><b>23</b><span>東京23区 路線図</span></div>
   <div class="search"><input id="q" type="search" placeholder="駅名で検索" autocomplete="off" aria-label="駅名で検索"><ul id="results" role="listbox"></ul></div>
@@ -95,84 +98,138 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
 </section>
 <section id="sheet" class="off" aria-live="polite"></section>
 <span id="probe"></span>
-<script>
-{
-fetch('data.json').then(r=>r.json()).then(D=>{const L=D.L,G=D.G;
-const rad=Math.PI/180,LAT0=35.69,LNG0=139.74,K=Math.cos(LAT0*rad);
-const PX=lo=>(lo-LNG0)*K*1e4,PY=la=>-(la-LAT0)*1e4;
-G.forEach((g,i)=>{g.i=i;g.x=PX(g.lo);g.y=PY(g.la)});
-L.forEach((l,i)=>{l.i=i;l.p=l.s.map(s=>({g:s[0],x:PX(s[2]),y:PY(s[1])}));l.nb=new Map();
-  for(const [a,b] of l.e){const ga=l.p[a].g,gb=l.p[b].g;if(ga===gb)continue;
+<script type="module">
+import * as maplibregl from 'https://cdn.jsdelivr.net/npm/maplibre-gl@6.20.0/dist/maplibre-gl.mjs';
+
+const sheet=document.getElementById('sheet'),hdr=document.querySelector('header'),probe=document.getElementById('probe'),mapEl=document.getElementById('map');
+let D;
+try{const r=await fetch('data.json');if(!r.ok)throw new Error(r.status);D=await r.json()}
+catch(e){sheet.classList.remove('off');sheet.textContent='データを読み込めませんでした: '+e.message;throw e}
+const L=D.L,G=D.G;
+G.forEach((g,i)=>{g.i=i});
+L.forEach((l,i)=>{l.i=i;const p=l.s.map(s=>s[0]);l.nb=new Map();
+  for(const [a,b] of l.e){const ga=p[a],gb=p[b];if(ga===gb)continue;
     if(!l.nb.has(ga))l.nb.set(ga,new Set());if(!l.nb.has(gb))l.nb.set(gb,new Set());l.nb.get(ga).add(gb);l.nb.get(gb).add(ga)}
-  l.gp=(l.g||[]).map(a=>{if(!a)return null;const o=[];for(let k=0;k<a.length;k+=2)o.push(PX(a[k+1]),PY(a[k]));return o});
-  const seen=new Set();l.order=l.p.map(p=>p.g).filter(g=>!seen.has(g)&&seen.add(g))});
-const WARDS={};G.forEach(g=>{if(!g.o){(WARDS[g.w]=WARDS[g.w]||[]).push(g)}});
-const WL=Object.entries(WARDS).map(([n,a])=>({n,x:a.reduce((s,g)=>s+g.x,0)/a.length,y:a.reduce((s,g)=>s+g.y,0)/a.length}));
+  const seen=new Set();l.order=p.filter(g=>!seen.has(g)&&seen.add(g))});
+const rad=Math.PI/180;
 const dist=(a,b)=>{const p=(b.la-a.la)*rad,q=(b.lo-a.lo)*rad,h=Math.sin(p/2)**2+Math.cos(a.la*rad)*Math.cos(b.la*rad)*Math.sin(q/2)**2;return 12742*Math.asin(Math.sqrt(h))};
 const fmt=d=>d<1?Math.round(d*100)*10+' m':d.toFixed(1)+' km';
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const short=n=>n.replace(/^(東京メトロ|JR)/,'');
 
-const cv=document.getElementById('map'),ctx=cv.getContext('2d'),sheet=document.getElementById('sheet'),hdr=document.querySelector('header'),probe=document.getElementById('probe');
-const FF='"Zen Kaku Gothic New",system-ui,sans-serif';
-let C={},dark=false,dpr=1;
+// ---- 色 ----
+let C={},dark=false;
 const pref={theme:'auto',icon:'ring'};
 try{const p=JSON.parse(localStorage.getItem('rosenzu-pref')||'{}');if(['auto','light','dark'].includes(p.theme))pref.theme=p.theme;if(['ring','dot','line','small'].includes(p.icon))pref.icon=p.icon}catch(e){}
+// ダークモード用に暗いラインカラーを明るくする
+function lighten(hex){const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,lum=(.299*r+.587*g+.114*b)/255;
+  const k=lum<.45?.45:0,f=x=>Math.round(x+(255-x)*k);return `rgb(${f(r)},${f(g)},${f(b)})`}
 function readColors(){const g=n=>{probe.style.color=`var(--${n})`;return getComputedStyle(probe).color};
-  C={bg:g('bg'),ink:g('ink'),mute:g('mute'),faint:g('faint')};const m=C.bg.match(/\d+/g)||[255];dark=(+m[0]+ +m[1]+ +m[2])<300;colCache.clear();req()}
-const colCache=new Map();
-function lc(hex){if(!dark)return hex;if(colCache.has(hex))return colCache.get(hex);
-  const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,lum=(.299*r+.587*g+.114*b)/255;
-  const k=lum<.45?.45:0,f=x=>Math.round(x+(255-x)*k),out=`rgb(${f(r)},${f(g)},${f(b)})`;colCache.set(hex,out);return out}
+  C={bg:g('bg'),ink:g('ink'),mute:g('mute'),faint:g('faint')};const m=C.bg.match(/\d+/g)||[255,255,255];dark=(+m[0]+ +m[1]+ +m[2])<300}
+readColors();
 
-let v={x:0,y:0,u:3},state={g:null,line:null},anim=0,raf=0,labelHits=[];
-const req=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})};
-const wCache=new Map();
-function draw(){const W=cv.clientWidth,H=cv.clientHeight,u=v.u;if(!W)return;
-  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
-  const X=x=>(x-v.x)/u+W/2,Y=y=>(y-v.y)/u+H/2,hl=state.line;
-  if(u>1.2){ctx.font=`700 ${u>4?13:15}px ${FF}`;ctx.fillStyle=C.faint;ctx.textAlign='center';ctx.textBaseline='middle';WL.forEach(w=>ctx.fillText(w.n,X(w.x),Y(w.y)))}
-  const lw=u>4?2.2:u>2?3:u>.9?4.5:6;ctx.lineCap='round';ctx.lineJoin='round';
-  const stroke=(l,w)=>{ctx.strokeStyle=lc(l.c);ctx.lineWidth=w;ctx.beginPath();l.e.forEach(([a,b],k)=>{const q=l.gp[k];if(q){ctx.moveTo(X(q[0]),Y(q[1]));for(let m=2;m<q.length;m+=2)ctx.lineTo(X(q[m]),Y(q[m+1]))}else{ctx.moveTo(X(l.p[a].x),Y(l.p[a].y));ctx.lineTo(X(l.p[b].x),Y(l.p[b].y))}});ctx.stroke()};
-  ctx.globalAlpha=hl!==null?.13:1;L.forEach(l=>{if(l.i!==hl)stroke(l,lw)});
-  if(hl!==null){ctx.globalAlpha=1;stroke(L[hl],lw+3)}
-  const r0=u>4?1.6:u>2?2.4:u>.9?3.4:4.6,on=g=>hl===null||g.l.includes(hl);
-  for(const g of G){const sx=X(g.x),sy=Y(g.y);if(sx<-20||sy<-20||sx>W+20||sy>H+20)continue;
-    if(u>4&&g.l.length<2&&!on(g))continue;
-    ctx.globalAlpha=on(g)?1:.2;let r=g.l.length>1?r0+1.4:r0;if(g.o)r*=.8;if(pref.icon==='small')r*=.6;
-    const edge=g.o?C.mute:C.ink;ctx.beginPath();ctx.arc(sx,sy,r,0,7);
-    if(pref.icon==='dot'){ctx.fillStyle=edge;ctx.fill();ctx.lineWidth=1;ctx.strokeStyle=C.bg;ctx.stroke()}
-    else{ctx.fillStyle=C.bg;ctx.fill();const one=pref.icon==='line'&&!g.o&&g.l.length===1;
-      ctx.lineWidth=one?(u>4?1.8:2.4):u>4?1.2:1.6;ctx.strokeStyle=one?lc(L[g.l[0]].c):edge;ctx.stroke()}}
-  ctx.globalAlpha=1;
-  if(state.g!==null){const g=G[state.g],sx=X(g.x),sy=Y(g.y);ctx.beginPath();ctx.arc(sx,sy,r0+6,0,7);ctx.fillStyle=C.ink;ctx.fill();ctx.beginPath();ctx.arc(sx,sy,r0+2,0,7);ctx.fillStyle=C.bg;ctx.fill()}
-  // ラベル：優先度順に、重ならない位置へ
-  const min=u<.9?1:u<1.8?2:u<3.5?4:7,cand=[];
-  for(const g of G){const sx=X(g.x),sy=Y(g.y);if(sx<-60||sy<-20||sx>W+60||sy>H+20)continue;
-    const sel=g.i===state.g,onl=hl!==null&&g.l.includes(hl);
-    if(!sel&&!onl&&(g.l.length<min||hl!==null))continue;
-    cand.push({g,sx,sy,p:sel?1e4:(onl?100:0)+g.l.length+(g.o?-.5:0)})}
-  cand.sort((a,b)=>b.p-a.p);const boxes=[],hh=hdr.offsetHeight;labelHits=[];
-  ctx.textAlign='left';ctx.textBaseline='middle';ctx.lineJoin='round';
-  for(const c of cand.slice(0,400)){const tier=c.p>=1e4?2:c.g.l.length>=4?1:0,fs=[12,13,16][tier],fw=['500','700','700'][tier];
-    ctx.font=`${fw} ${fs}px ${FF}`;const key=c.g.i+'|'+tier;let w=wCache.get(key);if(w===undefined){w=ctx.measureText(c.g.n).width;wCache.set(key,w)}
-    const o=r0+(tier===2?9:5),pos=[[c.sx+o,c.sy-fs/2],[c.sx-o-w,c.sy-fs/2],[c.sx-w/2,c.sy-o-fs],[c.sx-w/2,c.sy+o]];
-    let ok=null;for(const [bx,by] of pos){const b=[bx-2,by-2,bx+w+2,by+fs+2];if(b[1]<hh&&tier<2)continue;if(!boxes.some(q=>b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1])){ok=b;break}}
-    if(!ok)continue;boxes.push(ok);labelHits.push({b:ok,i:c.g.i});const tx=ok[0]+2,ty=ok[1]+2+fs/2;
-    ctx.lineWidth=4;ctx.strokeStyle=C.bg;ctx.strokeText(c.g.n,tx,ty);ctx.fillStyle=c.g.o?C.mute:C.ink;ctx.fillText(c.g.n,tx,ty)}
+// ---- 地図データ（GeoJSON） ----
+const pt=(lo,la)=>({type:'Point',coordinates:[lo,la]});
+const ST={type:'FeatureCollection',features:G.map(g=>{const c=L[g.l[0]].c;
+  return{type:'Feature',id:g.i,geometry:pt(g.lo,g.la),properties:{i:g.i,n:g.n,nl:g.l.length,tr:g.l.length>1?1:0,o:g.o?1:0,pr:g.l.length-(g.o?.5:0),lc:c,lcd:lighten(c)}}})};
+const LINES={type:'FeatureCollection',features:L.map(l=>({type:'Feature',properties:{i:l.i,c:l.c,cd:lighten(l.c)},
+  geometry:{type:'MultiLineString',coordinates:l.e.map(([a,b],k)=>{const q=l.g&&l.g[k];if(q){const o=[];for(let m=0;m<q.length;m+=2)o.push([q[m+1],q[m]]);return o}
+    return[[l.s[a][2],l.s[a][1]],[l.s[b][2],l.s[b][1]]]})}}))};
+const WA={};G.forEach(g=>{if(!g.o)(WA[g.w]=WA[g.w]||[]).push(g)});
+const WARDS={type:'FeatureCollection',features:Object.entries(WA).map(([n,a])=>({type:'Feature',properties:{n},
+  geometry:pt(a.reduce((s,g)=>s+g.lo,0)/a.length,a.reduce((s,g)=>s+g.la,0)/a.length)}))};
+
+// ---- ズーム ----
+// 旧版の拡大率 u（1px あたり 1e-4 度≒11.1m）と MapLibre のズーム z の関係: z = Z0 - log2(u)
+const Z0=12.48,zOf=u=>Z0-Math.log2(u);
+const ZS={hideSingle:zOf(4),wardOff:zOf(1.2),lab4:zOf(3.5),lab2:zOf(1.8),lab1:zOf(.9)};
+const R0=[10,1.6,11,2.0,12,3.0,13,4.6,16,5.6]; // ズームごとの駅の半径
+const byZoom=f=>{const o=['interpolate',['linear'],['zoom']];for(let k=0;k<R0.length;k+=2)o.push(R0[k],f(R0[k+1],R0[k]));return o};
+const LW=['interpolate',['linear'],['zoom'],10,2.2,11,3,12.5,4.5,13.5,6,16,8],LWH=['interpolate',['linear'],['zoom'],10,5.2,11,6,12.5,7.5,13.5,9,16,11];
+
+let state={g:null,line:null};
+const hlIds=()=>state.line===null?null:L[state.line].order;
+const FR=['NotoSansCJKjp-Regular'],FB=['NotoSansCJKjp-Bold'];
+const big=['>=',['get','nl'],4];
+const labLayout={'text-field':['get','n'],'text-font':['case',big,['literal',FB],['literal',FR]],'text-size':['case',big,13,12],
+  'text-variable-anchor':['left','right','bottom','top'],'text-radial-offset':.75,'text-justify':'auto','text-padding':2,'text-max-width':30,
+  'symbol-sort-key':['-',0,['get','pr']]};
+const LABELS=[['lab-d',['<',['get','nl'],2],ZS.lab1],['lab-c',['all',['>=',['get','nl'],2],['<',['get','nl'],4]],ZS.lab2],
+  ['lab-b',['all',['>=',['get','nl'],4],['<',['get','nl'],7]],ZS.lab4],['lab-a',['>=',['get','nl'],7],0]];
+const LAB_IDS=[...LABELS.map(x=>x[0]),'lab-line','lab-sel'];
+
+const GSI='<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
+const style={version:8,glyphs:'https://maps.gsi.go.jp/xyz/noto-jp/{fontstack}/{range}.pbf',
+  sources:{pale:{type:'raster',tiles:['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],tileSize:256,minzoom:5,maxzoom:18,attribution:GSI},
+    lines:{type:'geojson',data:LINES},st:{type:'geojson',data:ST},wards:{type:'geojson',data:WARDS}},
+  layers:[
+    {id:'bg',type:'background',paint:{'background-color':C.bg}},
+    {id:'pale',type:'raster',source:'pale'},
+    {id:'wards',type:'symbol',source:'wards',maxzoom:ZS.wardOff,layout:{'text-field':['get','n'],'text-font':FB,'text-size':['step',['zoom'],13,ZS.hideSingle,15],'text-allow-overlap':true,'text-ignore-placement':true}},
+    {id:'lines',type:'line',source:'lines',layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':LW}},
+    {id:'line-hl',type:'line',source:'lines',filter:['==',['get','i'],-1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':LWH}},
+    {id:'st',type:'circle',source:'st'},
+    {id:'sel-o',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+6)}},
+    {id:'sel-i',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+2)}},
+    ...LABELS.map(([id,f,minzoom])=>({id,type:'symbol',source:'st',minzoom,filter:f,layout:labLayout})),
+    {id:'lab-line',type:'symbol',source:'st',filter:['==',['get','i'],-1],layout:labLayout},
+    {id:'lab-sel',type:'symbol',source:'st',filter:['==',['get','i'],-1],layout:{...labLayout,'text-font':FB,'text-size':16,'text-radial-offset':1}}]};
+
+const allIds=G.filter(g=>!g.o).map(g=>g.i);
+const bbox=ids=>{let x0=180,y0=90,x1=-180,y1=-90;for(const i of ids){const g=G[i];x0=Math.min(x0,g.lo);x1=Math.max(x1,g.lo);y0=Math.min(y0,g.la);y1=Math.max(y1,g.la)}return[[x0,y0],[x1,y1]]};
+function padding(){const open=!sheet.classList.contains('off'),wide=innerWidth>=900;
+  return{top:hdr.offsetHeight+28,bottom:(open&&!wide?sheet.offsetHeight:0)+28,left:48,right:48+(open&&wide?408:0)}}
+
+const map=new maplibregl.Map({container:mapEl,style,bounds:bbox(allIds),fitBoundsOptions:{padding:padding()},
+  minZoom:zOf(12),maxZoom:17,maxBounds:[[138.9,35.2],[140.6,36.2]],renderWorldCopies:false,
+  dragRotate:false,pitchWithRotate:false,touchPitch:false,attributionControl:false,
+  localIdeographFontFamily:'"Zen Kaku Gothic New", sans-serif'});
+map.touchZoomRotate.disableRotation();map.keyboard.disableRotation();
+const attr=new maplibregl.AttributionControl({compact:false});map.addControl(attr,'bottom-right');
+await new Promise(r=>map.once('load',r));
+
+// ---- 見た目を今の状態・テーマ・設定に合わせる ----
+function paint(){
+  const ids=hlIds(),sel=state.g??-1,inL=ids?['in',['get','i'],['literal',ids]]:true;
+  const set=(l,k,v)=>map.setPaintProperty(l,k,v),lay=(l,k,v)=>map.setLayoutProperty(l,k,v);
+  set('bg','background-color',C.bg);
+  // 背景地図: ダークでは白黒を反転して暗くする
+  set('pale','raster-saturation',dark?-1:-.5);set('pale','raster-brightness-min',dark?.42:0);set('pale','raster-brightness-max',dark?.07:1);
+  set('pale','raster-opacity',dark?1:.55);set('pale','raster-contrast',dark?.1:0);
+  set('wards','text-color',C.mute);set('wards','text-opacity',.55);set('wards','text-halo-color',C.bg);set('wards','text-halo-width',1.5);
+  const lc=['get',dark?'cd':'c'];
+  set('lines','line-color',lc);set('lines','line-opacity',ids?.13:1);
+  set('line-hl','line-color',lc);map.setFilter('line-hl',['==',['get','i'],state.line??-1]);
+  // 駅
+  const sc=pref.icon==='small'?.6:1,edge=['case',['==',['get','o'],1],C.mute,C.ink];
+  const R=b=>['*',['+',b,['*',1.4,['get','tr']]],['case',['==',['get','o'],1],.8,1],sc];
+  const hide=['all',['<',['get','nl'],2],['!',inL]];
+  set('st','circle-radius',['interpolate',['linear'],['zoom'],10,['case',hide,0,R(1.6)],ZS.hideSingle-.02,['case',hide,0,R(1.9)],ZS.hideSingle,R(1.9),11,R(2.0),12,R(3.0),13,R(4.6),16,R(5.6)]);
+  const one=['all',['==',['get','o'],0],['==',['get','nl'],1]];
+  if(pref.icon==='dot'){set('st','circle-color',edge);set('st','circle-stroke-color',C.bg);set('st','circle-stroke-width',1)}
+  else if(pref.icon==='line'){set('st','circle-color',C.bg);set('st','circle-stroke-color',['case',one,['get',dark?'lcd':'lc'],edge]);
+    set('st','circle-stroke-width',['step',['zoom'],['case',one,1.8,1.2],ZS.hideSingle,['case',one,2.4,1.6]])}
+  else{set('st','circle-color',C.bg);set('st','circle-stroke-color',edge);set('st','circle-stroke-width',['step',['zoom'],1.2,ZS.hideSingle,1.6])}
+  const op=ids?['case',inL,1,.2]:1;set('st','circle-opacity',op);set('st','circle-stroke-opacity',op);
+  set('sel-o','circle-color',C.ink);set('sel-i','circle-color',C.bg);
+  map.setFilter('sel-o',['==',['get','i'],sel]);map.setFilter('sel-i',['==',['get','i'],sel]);
+  // 駅名
+  const notSel=['!=',['get','i'],sel];
+  for(const [id,f] of LABELS){map.setFilter(id,['all',f,notSel]);lay(id,'visibility',ids?'none':'visible')}
+  map.setFilter('lab-line',ids?['all',inL,notSel]:['==',['get','i'],-1]);
+  map.setFilter('lab-sel',['==',['get','i'],sel]);
+  for(const id of LAB_IDS){set(id,'text-color',edge);set(id,'text-halo-color',C.bg);set(id,'text-halo-width',2)}
 }
-function fit(ids,minU=.35){const W=cv.clientWidth,H=cv.clientHeight,open=!sheet.classList.contains('off'),wide=innerWidth>=900;
-  const bottom=open&&!wide?sheet.offsetHeight:0,right=open&&wide?408:0,top=hdr.offsetHeight,px=48,py=28;
-  const xs=ids.map(i=>G[i].x),ys=ids.map(i=>G[i].y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
-  const aw=Math.max(80,W-right-px*2),ah=Math.max(80,H-top-bottom-py*2),u=Math.min(12,Math.max((x1-x0)/aw,(y1-y0)/ah,minU));
-  return{x:(x0+x1)/2-(px+aw/2-W/2)*u,y:(y0+y1)/2-(top+py+ah/2-H/2)*u,u}}
-function animateTo(t){cancelAnimationFrame(anim);const s={...v},t0=performance.now(),dur=matchMedia('(prefers-reduced-motion: reduce)').matches?0:450;
-  const step=n=>{const k=dur?Math.min(1,(n-t0)/dur):1,e=1-(1-k)**3;v.x=s.x+(t.x-s.x)*e;v.y=s.y+(t.y-s.y)*e;v.u=Math.exp(Math.log(s.u)+(Math.log(t.u)-Math.log(s.u))*e);draw();if(k<1)anim=requestAnimationFrame(step)};
-  anim=requestAnimationFrame(step)}
+paint();
 
+// ---- カメラ ----
+const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fit(ids,minU=.35){map.fitBounds(bbox(ids),{padding:padding(),maxZoom:zOf(minU),duration:reduced()?0:450,easing:t=>1-(1-t)**3})}
+
+// ---- シート ----
 const chip=l=>`<button class="chip" data-l="${l.i}" style="--c:${l.c}"><i></i>${esc(short(l.n))}</button>`;
-function stationHTML(i){const g=G[i],nbr=new Set();
-  const nbRows=g.l.map(li=>{const l=L[li],ns=[...(l.nb.get(i)||[])];ns.forEach(n=>nbr.add(n));
+function stationHTML(i){const g=G[i];
+  const nbRows=g.l.map(li=>{const l=L[li],ns=[...(l.nb.get(i)||[])];
     return `<li class="nb"><span class="ln" style="--c:${l.c}"><i></i>${esc(short(l.n))}</span><span class="nbs">${ns.length?ns.map(n=>`<button class="nbb" data-g="${n}">${esc(G[n].n)}<em>${fmt(dist(g,G[n]))}</em></button>`).join(''):'<span class="empty">データ範囲の端です</span>'}</span></li>`}).join('');
   const near=G.filter(o=>o.i!==i).map(o=>[o,dist(g,o)]).sort((a,b)=>a[1]-b[1]).slice(0,5);
   const sp=g.sp||[];
@@ -185,16 +242,21 @@ function lineHTML(li){const l=L[li],n=l.order.filter(g=>!G[g].o).length;
   return `<div class="grip"></div><div class="top"><div><span class="kicker" style="--c:${l.c}"><i></i>${esc(l.co)}・23区内 ${n}駅</span><h2>${esc(l.n)}</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
   <h3>駅一覧</h3><ul class="rows">${l.order.map(g=>`<li><button class="row" data-g="${g}"><span>${esc(G[g].n)}<small>${G[g].o?'23区外':esc(G[g].w)}</small></span><em>${G[g].l.length}路線</em></button></li>`).join('')}</ul>
   <p class="note">23区の外は、隣の1駅までを表示しています。</p>`}
-function open(html){sheet.innerHTML=html;sheet.scrollTop=0;sheet.classList.remove('off')}
-function select(i){state={g:i,line:null};open(stationHTML(i));const ids=[i];G[i].l.forEach(li=>(L[li].nb.get(i)||[]).forEach(n=>ids.push(n)));animateTo(fit(ids,.5))}
-function selectLine(li){state={g:null,line:li};open(lineHTML(li));animateTo(fit(L[li].order,.5))}
-function deselect(){state={g:null,line:null};sheet.classList.add('off');req()}
-function reset(){state={g:null,line:null};sheet.classList.add('off');animateTo(fit(G.filter(g=>!g.o).map(g=>g.i)))}
+// 出典表示がシートに隠れないよう、シートの上に出す
+function placeAttr(){const open=!sheet.classList.contains('off'),wide=innerWidth>=900;
+  const el=mapEl.querySelector('.maplibregl-ctrl-bottom-right');el.style.bottom=open&&!wide?sheet.offsetHeight+'px':'';el.style.right=open&&wide?'408px':''}
+function open(html){sheet.innerHTML=html;sheet.scrollTop=0;sheet.classList.remove('off');placeAttr()}
+function select(i){state={g:i,line:null};open(stationHTML(i));paint();const ids=[i];G[i].l.forEach(li=>(L[li].nb.get(i)||[]).forEach(n=>ids.push(n)));fit(ids,.5)}
+function selectLine(li){state={g:null,line:li};open(lineHTML(li));paint();fit(L[li].order,.5)}
+function deselect(){state={g:null,line:null};sheet.classList.add('off');placeAttr();paint()}
+function reset(){deselect();fit(allIds)}
+addEventListener('resize',placeAttr);
 
 sheet.addEventListener('click',e=>{const b=e.target.closest('[data-g],[data-l],[data-x]');if(!b)return;
   if(b.dataset.g!==undefined)select(+b.dataset.g);else if(b.dataset.l!==undefined)selectLine(+b.dataset.l);else deselect()});
 document.getElementById('reset').addEventListener('click',()=>{q.value='';res.innerHTML='';reset()});
-// 検索
+
+// ---- 検索 ----
 const q=document.getElementById('q'),res=document.getElementById('results');
 let hits=[];
 q.addEventListener('input',()=>{const s=q.value.trim();hits=s?G.filter(g=>g.n.includes(s)).sort((a,b)=>(a.n.indexOf(s)-b.n.indexOf(s))||(b.l.length-a.l.length)).slice(0,12):[];
@@ -202,48 +264,35 @@ q.addEventListener('input',()=>{const s=q.value.trim();hits=s?G.filter(g=>g.n.in
 q.addEventListener('keydown',e=>{if(e.key==='Enter'&&hits[0]){e.preventDefault();pick(hits[0].i)}else if(e.key==='Escape'){q.value='';res.innerHTML=''}});
 res.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b)pick(+b.dataset.g)});
 function pick(i){res.innerHTML='';q.value='';q.blur();select(i)}
-addEventListener('keydown',e=>{if(e.key!=='Escape'||document.activeElement===q)return;if(!setp.hidden){toggleSettings(false);setbtn.focus()}else deselect()});
 
-// 設定（テーマ・駅のアイコン）。ブラウザに保存する
+// ---- 設定（テーマ・駅のアイコン）。ブラウザに保存する ----
 const setbtn=document.getElementById('setbtn'),setp=document.getElementById('settings');
 function showPref(){setp.querySelectorAll('[data-pref]').forEach(grp=>grp.querySelectorAll('.opt').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===pref[grp.dataset.pref])))}
 function savePref(){try{localStorage.setItem('rosenzu-pref',JSON.stringify(pref))}catch(e){}}
 function toggleSettings(show){setp.hidden=!show;setbtn.setAttribute('aria-expanded',show)}
 setbtn.addEventListener('click',()=>{toggleSettings(setp.hidden);res.innerHTML=''});
 setp.addEventListener('click',e=>{const b=e.target.closest('.opt');if(!b)return;const k=b.closest('[data-pref]').dataset.pref;pref[k]=b.dataset.v;savePref();showPref();
-  if(k==='theme'){if(pref.theme==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=pref.theme}else req()});
+  if(k==='theme'){if(pref.theme==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=pref.theme}else paint()});
 // パネルの外を押したら閉じるだけにする（地図を押しても駅は選ばない。ドラッグは効く）
-document.addEventListener('pointerdown',e=>{if(!setp.hidden&&!setp.contains(e.target)&&!setbtn.contains(e.target)){toggleSettings(false);if(e.target===cv)moved=true}});
+let swallow=false;
+map.getCanvas().addEventListener('pointerdown',()=>{swallow=false;res.innerHTML=''});
+document.addEventListener('pointerdown',e=>{if(!setp.hidden&&!setp.contains(e.target)&&!setbtn.contains(e.target)){toggleSettings(false);if(mapEl.contains(e.target))swallow=true}});
 showPref();
+addEventListener('keydown',e=>{if(e.key!=='Escape'||document.activeElement===q)return;if(!setp.hidden){toggleSettings(false);setbtn.focus()}else deselect()});
 
-// パン・ピンチ・ホイール・タップ
-const pts=new Map();let moved=false,startP=null;
+// ---- タップ ----
 // 駅の丸のすぐ近く(10px以内)を最優先、次に駅名ラベル(上下左右に6px広げる)、最後に22px以内で一番近い駅
-function hit(x,y){const W=cv.clientWidth,H=cv.clientHeight;let best=null,bd=22;
-  for(const g of G){const d=Math.hypot((g.x-v.x)/v.u+W/2-x,(g.y-v.y)/v.u+H/2-y);if(d<bd){bd=d;best=g.i}}
+function hit(p){let best=null,bd=22;
+  for(const g of G){const s=map.project([g.lo,g.la]),d=Math.hypot(s.x-p.x,s.y-p.y);if(d<bd){bd=d;best=g.i}}
   if(best!==null&&bd<10)return best;
-  for(let k=labelHits.length-1;k>=0;k--){const {b,i}=labelHits[k];if(x>b[0]-6&&x<b[2]+6&&y>b[1]-6&&y<b[3]+6)return i}
-  return best}
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});cancelAnimationFrame(anim);res.innerHTML='';
-  if(pts.size===1){moved=false;startP={x:e.clientX,y:e.clientY}}else moved=true});
-cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const W=cv.clientWidth,H=cv.clientHeight;
-  if(pts.size===1){v.x-=(e.clientX-p.x)*v.u;v.y-=(e.clientY-p.y)*v.u;if(Math.hypot(e.clientX-startP.x,e.clientY-startP.y)>6)moved=true}
-  else if(pts.size===2){const q2=[...pts.entries()].find(([id])=>id!==e.pointerId)[1];
-    const m0={x:(p.x+q2.x)/2,y:(p.y+q2.y)/2},d0=Math.hypot(p.x-q2.x,p.y-q2.y)||1,m1={x:(e.clientX+q2.x)/2,y:(e.clientY+q2.y)/2},d1=Math.hypot(e.clientX-q2.x,e.clientY-q2.y)||1;
-    const wx=v.x+(m0.x-W/2)*v.u,wy=v.y+(m0.y-H/2)*v.u,u=Math.min(12,Math.max(.12,v.u*d0/d1));v={x:wx-(m1.x-W/2)*u,y:wy-(m1.y-H/2)*u,u}}
-  p.x=e.clientX;p.y=e.clientY;req()});
-const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size===0&&!moved&&e.type==='pointerup'){const g=hit(e.clientX,e.clientY);if(g!==null)select(g)}};
-cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-cv.addEventListener('wheel',e=>{e.preventDefault();cancelAnimationFrame(anim);const W=cv.clientWidth,H=cv.clientHeight;
-  const wx=v.x+(e.clientX-W/2)*v.u,wy=v.y+(e.clientY-H/2)*v.u,u=Math.min(12,Math.max(.12,v.u*Math.exp(e.deltaY*.0015)));
-  v={x:wx-(e.clientX-W/2)*u,y:wy-(e.clientY-H/2)*u,u};req()},{passive:false});
-const ro=new ResizeObserver(()=>{dpr=devicePixelRatio||1;cv.width=Math.round(cv.clientWidth*dpr);cv.height=Math.round(cv.clientHeight*dpr);draw()});ro.observe(cv);
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readColors);
-new MutationObserver(readColors).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
-document.fonts&&document.fonts.ready.then(()=>{wCache.clear();req()});
-readColors();v=fit(G.filter(g=>!g.o).map(g=>g.i));draw();
-}).catch(e=>{document.getElementById('sheet').classList.remove('off');document.getElementById('sheet').textContent='データを読み込めませんでした: '+e.message});
-}
+  const f=map.queryRenderedFeatures([[p.x-6,p.y-6],[p.x+6,p.y+6]],{layers:LAB_IDS});
+  return f.length?f[0].properties.i:best}
+map.on('click',e=>{if(swallow){swallow=false;return}const g=hit(e.point);if(g!==null)select(g)});
+
+// ---- テーマの変更 ----
+const onTheme=()=>{readColors();paint()};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',onTheme);
+new MutationObserver(onTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 </script>
 </body>
 </html>
