@@ -38,19 +38,22 @@ def gkey(c): return act[c]['station_g_cd']+'|'+norm(act[c]['station_name'])
 for c in used: gm[gkey(c)].append(c)
 gkeys=sorted(gm,key=lambda k:(int(k.split('|')[0]),min(int(c) for c in gm[k])))
 gidx={g:i for i,g in enumerate(gkeys)}
+# 駅の位置は、線路上の位置（geom.py の build/anchor.json）があればそれを使う。なければ駅データ.jp の座標
+ANC=json.load(open('build/anchor.json',encoding='utf-8'))
+pos=lambda c:ANC.get(c) or [float(act[c]['lat']),float(act[c]['lon'])]
 G=[]
 for g in gkeys:
   mem=sorted(gm[g]);nm=collections.Counter(act[c]['station_name'] for c in mem)
   s0=act[min(mem,key=lambda c:(-nm[act[c]['station_name']],len(act[c]['station_name']),int(c)))]  # 最も多い表記、同数なら短い表記
   ws=[ward(act[c]) for c in mem];w=next((x for x in ws if x),'')
-  G.append({'n':s0['station_name'],'w':w,'la':round(sum(float(act[c]['lat']) for c in mem)/len(mem),5),'lo':round(sum(float(act[c]['lon']) for c in mem)/len(mem),5),'l':[],'o':0 if w else 1})
+  G.append({'n':s0['station_name'],'w':w,'la':round(sum(pos(c)[0] for c in mem)/len(mem),5),'lo':round(sum(pos(c)[1] for c in mem)/len(mem),5),'l':[],'o':0 if w else 1})
 L=[]
 GEO=json.load(open('build/geo.json',encoding='utf-8'))
 for li,l in enumerate(lines):
   cs=sorted({c for e in edges[l] for c in e},key=lambda c:(int(act[c]['e_sort'] or c),int(c)))
   ix={c:i for i,c in enumerate(cs)}
   L.append({'n':lname(l),'c':('#'+ln[l]['line_color_c']) if ln[l]['line_color_c'] else COL.get(l,'#888888'),'co':co[ln[l]['company_cd']]['company_name'],
-    's':[[gidx[gkey(c)],round(float(act[c]['lat']),5),round(float(act[c]['lon']),5)] for c in cs],'e':[[ix[a],ix[b]] for a,b in edges[l]],'g':[[v for p in GEO[f'{l}|{a}|{b}'] for v in p] if f'{l}|{a}|{b}' in GEO else 0 for a,b in edges[l]]})
+    's':[[gidx[gkey(c)],round(pos(c)[0],5),round(pos(c)[1],5)] for c in cs],'e':[[ix[a],ix[b]] for a,b in edges[l]],'g':[[v for p in GEO[f'{l}|{a}|{b}'] for v in p] if f'{l}|{a}|{b}' in GEO else 0 for a,b in edges[l]]})
   for c in cs:
     gl=G[gidx[gkey(c)]]['l']
     if li not in gl: gl.append(li)

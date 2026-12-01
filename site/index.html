@@ -48,6 +48,11 @@ header>*{pointer-events:auto}
 @media(min-width:900px){#sheet{left:auto;top:76px;right:14px;bottom:14px;width:380px;max-height:none;border:1px solid var(--line);border-radius:16px}#sheet.off{transform:translateX(120%)}.grip{display:none}}
 .top{display:flex;align-items:flex-start;gap:10px}.top>div{flex:1}
 .x{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;cursor:pointer;font-size:20px;line-height:1}
+.fav{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;cursor:pointer;font-size:22px;line-height:1;color:var(--mute)}
+.fav[aria-pressed=true]{color:#e0a800;border-color:#e0a800}
+.fav:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#results .favh{padding:8px 4px 4px;font-size:13px;color:var(--mute)}
+#results .row .star{color:#e0a800;margin-right:4px}
 .kicker{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
 .kicker i{width:14px;height:14px;border-radius:50%;background:var(--c)}
 h2{font-size:34px;line-height:1.05;margin:4px 0 0;text-wrap:balance}
@@ -174,6 +179,13 @@ let state={g:null,line:null};
 const hlIds=()=>state.line===null?null:L[state.line].order;
 const FR=['NotoSansCJKjp-Regular'],FB=['NotoSansCJKjp-Bold'];
 const big=['>=',['get','nl'],4];
+// お気に入りの駅。データを作り直しても変わらないよう「駅名@緯度,経度（約100m単位）」で覚える
+const favKey=g=>g.n+'@'+g.la.toFixed(3)+','+g.lo.toFixed(3);
+let favs=new Set();try{const v=JSON.parse(localStorage.getItem('rosenzu-fav')||'[]');if(Array.isArray(v))favs=new Set(v.filter(x=>typeof x==='string'))}catch(e){}
+const isFav=i=>favs.has(favKey(G[i]));
+const favIds=()=>G.filter(g=>favs.has(favKey(g))).map(g=>g.i);
+function toggleFav(i){const k=favKey(G[i]);if(favs.has(k))favs.delete(k);else favs.add(k);
+  try{localStorage.setItem('rosenzu-fav',JSON.stringify([...favs]))}catch(e){}paint()}
 const labLayout={'text-field':['get','n'],'text-font':['case',big,['literal',FB],['literal',FR]],'text-size':['case',big,13,12],
   'text-variable-anchor':['left','right','bottom','top'],'text-radial-offset':.75,'text-justify':'auto','text-padding':2,'text-max-width':30,
   'symbol-sort-key':['-',0,['get','pr']]};
@@ -181,9 +193,13 @@ const LABELS=[['lab-d',['<',['get','nl'],2],ZS.lab1],['lab-c',['all',['>=',['get
   ['lab-b',['all',['>=',['get','nl'],4],['<',['get','nl'],7]],ZS.lab4],['lab-a',['>=',['get','nl'],7],0]];
 const LAB_IDS=[...LABELS.map(x=>x[0]),'lab-line','lab-sel'];
 
+// 路線図の範囲（隣接駅を含む全駅＋余白約2km）。背景地図のタイルはこの外を読み込まない（通信量を減らすため）
+const allIds=G.filter(g=>!g.o).map(g=>g.i);
+const MAP_BOUNDS=(()=>{let x0=180,y0=90,x1=-180,y1=-90;for(const g of G){x0=Math.min(x0,g.lo);x1=Math.max(x1,g.lo);y0=Math.min(y0,g.la);y1=Math.max(y1,g.la)}
+  const m=0.02;return[x0-m*1.25,y0-m,x1+m*1.25,y1+m]})();
 const GSI='<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
 const style={version:8,glyphs:'https://maps.gsi.go.jp/xyz/noto-jp/{fontstack}/{range}.pbf',
-  sources:{pale:{type:'raster',tiles:['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],tileSize:256,minzoom:9,maxzoom:18,attribution:GSI},
+  sources:{pale:{type:'raster',tiles:['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],tileSize:256,minzoom:9,maxzoom:18,bounds:MAP_BOUNDS,attribution:GSI},
     lines:{type:'geojson',data:LINES},st:{type:'geojson',data:ST},wards:{type:'geojson',data:WARDS}},
   layers:[
     {id:'bg',type:'background',paint:{'background-color':C.bg}},
@@ -191,6 +207,7 @@ const style={version:8,glyphs:'https://maps.gsi.go.jp/xyz/noto-jp/{fontstack}/{r
     {id:'wards',type:'symbol',source:'wards',maxzoom:ZS.wardOff,layout:{'text-field':['get','n'],'text-font':FB,'text-size':['step',['zoom'],13,ZS.hideSingle,15],'text-allow-overlap':true,'text-ignore-placement':true}},
     {id:'lines',type:'line',source:'lines',layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LW}},
     {id:'line-hl',type:'line',source:'lines',filter:['==',['get','i'],-1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LWH}},
+    {id:'fav',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+4.5),'circle-color':'#f5b301'}},   // お気に入りの駅の黄色い輪
     {id:'st',type:'circle',source:'st'},
     {id:'sel-o',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+6)}},
     {id:'sel-i',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+2)}},
@@ -198,7 +215,7 @@ const style={version:8,glyphs:'https://maps.gsi.go.jp/xyz/noto-jp/{fontstack}/{r
     {id:'lab-line',type:'symbol',source:'st',filter:['==',['get','i'],-1],layout:labLayout},
     {id:'lab-sel',type:'symbol',source:'st',filter:['==',['get','i'],-1],layout:{...labLayout,'text-font':FB,'text-size':16,'text-radial-offset':1}}]};
 
-const allIds=G.filter(g=>!g.o).map(g=>g.i);
+
 const bbox=ids=>{let x0=180,y0=90,x1=-180,y1=-90;for(const i of ids){const g=G[i];x0=Math.min(x0,g.lo);x1=Math.max(x1,g.lo);y0=Math.min(y0,g.la);y1=Math.max(y1,g.la)}return[[x0,y0],[x1,y1]]};
 function padding(){const open=!sheet.classList.contains('off'),wide=innerWidth>=900;
   return{top:hdr.offsetHeight+28,bottom:(open&&!wide?sheet.offsetHeight:0)+28,left:48,right:48+(open&&wide?408:0)}}
@@ -238,6 +255,7 @@ function paint(){
     set('st','circle-stroke-width',SW(['case',one,1.8,1.2],['case',one,2.4,1.6]))}
   else{set('st','circle-color',C.bg);set('st','circle-stroke-color',edge);set('st','circle-stroke-width',SW(1.2,1.6))}
   const op=ids?['case',inL,1,.2]:1;set('st','circle-opacity',op);set('st','circle-stroke-opacity',op);
+  map.setFilter('fav',['in',['get','i'],['literal',favIds()]]);set('fav','circle-opacity',ids?['case',inL,1,.2]:1);
   set('sel-o','circle-color',C.ink);set('sel-i','circle-color',C.bg);
   map.setFilter('sel-o',['==',['get','i'],sel]);map.setFilter('sel-i',['==',['get','i'],sel]);
   // 駅名
@@ -260,7 +278,7 @@ function stationHTML(i){const g=G[i];
     return `<li class="nb"><span class="ln" style="--c:${l.c}"><i></i>${esc(short(l.n))}</span><span class="nbs">${ns.length?ns.map(n=>`<button class="nbb" data-g="${n}">${esc(G[n].n)}<em>${fmt(dist(g,G[n]))}</em></button>`).join(''):'<span class="empty">データ範囲の端です</span>'}</span></li>`}).join('');
   const near=G.filter(o=>o.i!==i).map(o=>[o,dist(g,o)]).sort((a,b)=>a[1]-b[1]).slice(0,5);
   const sp=g.sp||[];
-  return `<div class="grip"></div><div class="top"><div><span class="kicker">${g.o?'23区外（隣接駅）':esc(g.w)}</span><h2>${esc(g.n)}</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
+  return `<div class="grip"></div><div class="top"><div><span class="kicker">${g.o?'23区外（隣接駅）':esc(g.w)}</span><h2>${esc(g.n)}</h2></div><button class="fav" data-fav="${i}" aria-pressed="${isFav(i)}" aria-label="お気に入り" title="お気に入り">${isFav(i)?'★':'☆'}</button><button class="x" data-x aria-label="閉じる">×</button></div>
   <h3>乗り入れ路線（${g.l.length}）</h3><div class="chips">${g.l.map(li=>chip(L[li])).join('')}</div>
   <h3>隣の駅（直線距離）</h3><ul class="rows">${nbRows}</ul>
   <h3>近くの駅（直線距離）</h3><ul class="rows">${near.map(([o,d])=>`<li><button class="row" data-g="${o.i}"><span>${esc(o.n)}<small>${o.l.length}路線</small></span><em>${fmt(d)}</em></button></li>`).join('')}</ul>
@@ -307,15 +325,23 @@ function showAbout(){state={g:null,line:null};open(aboutHTML());paint()}
 document.addEventListener('click',e=>{const a=e.target.closest('[data-about],a[href="#about"]');if(!a)return;e.preventDefault();toggleSettings(false);showAbout()});
 addEventListener('resize',placeAttr);
 
-sheet.addEventListener('click',e=>{const b=e.target.closest('[data-g],[data-l],[data-x]');if(!b)return;
+sheet.addEventListener('click',e=>{
+  const f=e.target.closest('[data-fav]');if(f){const i=+f.dataset.fav;toggleFav(i);f.setAttribute('aria-pressed',isFav(i));f.textContent=isFav(i)?'★':'☆';return}
+  const b=e.target.closest('[data-g],[data-l],[data-x]');if(!b)return;
   if(b.dataset.g!==undefined)select(+b.dataset.g);else if(b.dataset.l!==undefined)selectLine(+b.dataset.l);else deselect()});
 document.getElementById('reset').addEventListener('click',()=>{q.value='';res.innerHTML='';reset()});
 
 // ---- 検索 ----
 const q=document.getElementById('q'),res=document.getElementById('results');
 let hits=[];
-q.addEventListener('input',()=>{const s=q.value.trim();hits=s?G.filter(g=>g.n.includes(s)).sort((a,b)=>(a.n.indexOf(s)-b.n.indexOf(s))||(b.l.length-a.l.length)).slice(0,12):[];
-  res.innerHTML=s&&!hits.length?'<li class="empty" style="padding:10px">見つかりません</li>':hits.map(g=>`<li><button class="row" data-g="${g.i}"><span>${esc(g.n)}<small>${g.o?'23区外':esc(g.w)}</small></span><em>${g.l.length}路線</em></button></li>`).join('')});
+const OUTER='23区外';
+const resRow=g=>`<li><button class="row" data-g="${g.i}"><span>${isFav(g.i)?'<span class="star">★</span>':''}${esc(g.n)}<small>${g.o?OUTER:esc(g.w)}</small></span><em>${g.l.length}路線</em></button></li>`;
+// 検索欄が空のときは、お気に入りの駅を出す
+function showFavs(){const f=favIds().map(i=>G[i]);hits=[];
+  res.innerHTML='<li class="favh">★ お気に入りの駅</li>'+(f.length?f.map(resRow).join(''):'<li class="empty" style="padding:4px 4px 10px">駅の詳細の ☆ でお気に入りに追加できます</li>')}
+q.addEventListener('focus',()=>{if(!q.value.trim())showFavs()});
+q.addEventListener('input',()=>{const s=q.value.trim();if(!s){showFavs();return}hits=G.filter(g=>g.n.includes(s)).sort((a,b)=>(isFav(b.i)-isFav(a.i))||(a.n.indexOf(s)-b.n.indexOf(s))||(b.l.length-a.l.length)).slice(0,12);
+  res.innerHTML=s&&!hits.length?'<li class="empty" style="padding:10px">見つかりません</li>':hits.map(resRow).join('')});
 q.addEventListener('keydown',e=>{if(e.key==='Enter'&&hits[0]){e.preventDefault();pick(hits[0].i)}else if(e.key==='Escape'){q.value='';res.innerHTML=''}});
 res.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b)pick(+b.dataset.g)});
 function pick(i){res.innerHTML='';q.value='';q.blur();select(i)}
@@ -342,7 +368,10 @@ function hit(p){let best=null,bd=22;
   if(best!==null&&bd<10)return best;
   const f=map.queryRenderedFeatures([[p.x-6,p.y-6],[p.x+6,p.y+6]],{layers:LAB_IDS});
   return f.length?f[0].properties.i:best}
-map.on('click',e=>{if(swallow){swallow=false;return}const g=hit(e.point);if(g!==null)select(g)});
+map.on('click',e=>{if(swallow){swallow=false;return}const g=hit(e.point);
+  if(g!==null)select(g);
+  else if(innerWidth<900&&!sheet.classList.contains('off'))deselect();   // 地図はズームアウトしない（今の位置のまま）
+});
 
 // ---- テーマの変更 ----
 const onTheme=()=>{readColors();paint()};

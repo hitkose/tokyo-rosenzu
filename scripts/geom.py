@@ -1,4 +1,4 @@
-"""手順1: 国土数値情報(N02)の線路形状から、駅間ごとの実際の線形を求めて build/geo.json に出力する"""
+"""手順1: 国土数値情報(N02)の線路形状から、駅間ごとの実際の線形を求めて build/geo.json に、線路上の駅の位置を build/anchor.json に出力する"""
 import json,csv,math,collections,numpy as np,networkx as nx
 from scipy.spatial import cKDTree
 RAW='data/raw/'
@@ -69,13 +69,30 @@ def route(G,T,keys,pa,pb):
     L=sum(math.dist(path[m],path[m+1]) for m in range(len(path)-1))+tot
     if L<=max(1.6*s,s+0.6): return [pa]+[list(p) for p in path]+[pb]
   return None
+def trim(r):
+  """駅の座標から最寄りの線路までを直線で継ぎ足すのをやめ、線路上で駅に最も近い点から始めて最も近い点で終える。
+  駅データ.jp では同じ駅の各路線が同じ座標を持つことが多く、継ぎ足すと別々の線路を走る路線が駅の1点に
+  無理やり集まって折れ曲がって見えるため。戻り値は (線形, 始点側の駅と線路の距離km, 終点側の距離km)"""
+  pa,pb,path=r[0],r[-1],[tuple(p) for p in r[1:-1]]
+  if len(path)<2: return r,0.0,0.0
+  def near(p):
+    best=None
+    for k in range(len(path)-1):
+      a,b=np.array(path[k]),np.array(path[k+1]);ab=b-a;L2=float((ab*ab).sum())
+      t=0.0 if L2==0 else max(0.0,min(1.0,float(((np.array(p)-a)*ab).sum())/L2))
+      q=a+ab*t;d=math.dist(p,q)
+      if best is None or d<best[0]-1e-12: best=(d,k,t,(float(q[0]),float(q[1])))
+    return best
+  da,i,ti,qa=near(pa);db,j,tj,qb=near(pb)
+  if (i,ti)>=(j,tj): return r,da,db   # 始点と終点の順が逆になるときは切りそろえない
+  return [qa]+path[i+1:j+1]+[qb],da,db
 def dp(pts,eps=0.004):
   if len(pts)<3: return pts
   a,b=np.array(pts[0]),np.array(pts[-1]);P=np.array(pts[1:-1])
   d=pdist(P,np.repeat(a[None],len(P),0),np.repeat(b[None],len(P),0));i=int(d.argmax())
   if d[i]<eps: return [pts[0],pts[-1]]
   return dp(pts[:i+2],eps)[:-1]+dp(pts[i+1:],eps)
-geo={};stats=collections.Counter()
+geo={};anchor={};stats=collections.Counter()  # anchor: 駅コード → 線路上の駅の位置（km）
 for l,es in edges.items():
   co=ln[l]['company_cd'];ops=OPS.get(co)
   if not ops: stats['noop']+=len(es);continue
@@ -89,13 +106,26 @@ for l,es in edges.items():
   names=frozenset(n for n,v in cnt.items() if v>=max(2,0.25*len(cs)) or (len(cs)<=3 and v>=1))
   g1=graph_for((tuple(ops),names),lambda op,nm,ops=ops,names=names:op in ops and nm in names) if names else None
   g2=graph_for((tuple(ops),None),lambda op,nm,ops=ops:op in ops)
+  rs={};ends=collections.defaultdict(list)
   for a,b in es:
     pa=xy(float(act[a]['lon']),float(act[a]['lat']));pb=xy(float(act[b]['lon']),float(act[b]['lat']))
     r=route(*g1,pa,pb) if g1 else None;src='name'
     if r is None: r=route(*g2,pa,pb);src='op'
     if r is None: stats['straight']+=1;continue
     stats[src]+=1
+    r,da,db=trim(r)
+    for x in (da,db):
+      if x>0.03: stats['station_off_track_30m']+=1
+      stats['max_off_m']=max(stats['max_off_m'],round(x*1000))
+    rs[a,b]=r;ends[a].append(r[0]);ends[b].append(r[-1])
+  # この路線での駅の位置（その駅に接する区間の、線路上の端点の平均）。前後の区間の端をここにそろえてつなげる
+  for c,ps in ends.items():
+    anchor[c]=(sum(p[0] for p in ps)/len(ps),sum(p[1] for p in ps)/len(ps))
+  for (a,b),r in rs.items():
+    r=[anchor[a]]+list(r[1:-1])+[anchor[b]]
     r=dp([tuple(p) for p in r])
     geo[f'{l}|{a}|{b}']=[[round(35.69+y/110.57,5),round(139.74+x/(K*111.32),5)] for x,y in r]
 print(stats,sum(len(v) for v in geo.values()))
 json.dump(geo,open('build/geo.json','w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
+# 駅の位置（線路上）。build.py が駅の丸の位置と、線形がない区間の端に使う
+json.dump({c:[round(35.69+y/110.57,5),round(139.74+x/(K*111.32),5)] for c,(x,y) in sorted(anchor.items())},open('build/anchor.json','w',encoding='utf-8'),separators=(',',':'))
