@@ -81,6 +81,8 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
 #probe{position:absolute;visibility:hidden}
 .btn.ic{margin-left:0;width:46px;padding:0;display:grid;place-items:center}
 .btn.ic svg{width:22px;height:22px}
+/* 狭い画面（表示サイズを大きくした端末など、幅380px以下）では上部の余白を詰めて検索欄の幅を確保する */
+@media(max-width:380px){header{gap:6px;padding:8px}.badge{padding:3px}.badge b{padding:0 7px;font-size:12px}.search input{padding:0 10px;font-size:15px}.btn{padding:0 10px}.btn.ic{width:42px}}
 #settings{position:fixed;top:64px;right:12px;width:min(320px,calc(100% - 24px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px #0003;padding:6px 16px 16px;z-index:5}
 #settings[hidden]{display:none}
 #settings h3:first-of-type{margin-top:10px}
@@ -400,9 +402,16 @@ showPref();
 addEventListener('keydown',e=>{if(e.key!=='Escape'||document.activeElement===q)return;if(!setp.hidden){toggleSettings(false);setbtn.focus()}else deselect()});
 
 // ---- タップ ----
-// 駅の丸のすぐ近く(10px以内)を最優先、次に駅名ラベル(上下左右に6px広げる)、最後に22px以内で一番近い駅
+// タップの判定: 駅名の文字の真上 → 駅の丸のすぐ近く(10px以内) → ターミナル駅の帯 → 駅名ラベル(上下左右に6px広げる) → 22px以内で一番近い駅
 function hit(p){let best=null,bd=22;
-  for(const g of G){const s=map.project([g.lo,g.la]),d=Math.hypot(s.x-p.x,s.y-p.y);if(d<bd){bd=d;best=g.i}}
+  // 駅名の文字の真上を押したら、その駅を最優先する（全体表示などで丸と文字が近いとき、押した文字の駅を選ぶ）
+  const on=map.queryRenderedFeatures([[p.x-1,p.y-1],[p.x+1,p.y+1]],{layers:LAB_IDS});
+  if(on.length)return on[0].properties.i;
+  // 画面に描かれている駅の丸だけを候補にする（縮小時に隠している駅は選ばない）
+  const cand=new Set(map.queryRenderedFeatures([[p.x-bd,p.y-bd],[p.x+bd,p.y+bd]],{layers:['st','st-hub']}).map(f=>f.properties.i));
+  // 縮小時に隠している駅（paint() の hide・hide4 と同じ条件）は候補から外す
+  const z=map.getZoom(),hl=hlIds(),shown=i=>(hl&&hl.includes(i))||(z<ZS.hideSingle?G[i].l.length>=2:true);
+  for(const i of cand){if(!shown(i))continue;const g=G[i],s=map.project([g.lo,g.la]),d=Math.hypot(s.x-p.x,s.y-p.y);if(d<bd){bd=d;best=g.i}}
   if(best!==null&&bd<10)return best;
   const hb=map.queryRenderedFeatures([[p.x-3,p.y-3],[p.x+3,p.y+3]],{layers:['plat','hub-i','hub-o']});
   if(hb.length)return hb[0].properties.i;
