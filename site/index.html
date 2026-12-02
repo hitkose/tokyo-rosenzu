@@ -61,6 +61,7 @@ header>*{pointer-events:auto}
 .kicker{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
 .kicker i{width:14px;height:14px;border-radius:50%;background:var(--c)}
 h2{font-size:34px;line-height:1.05;margin:4px 0 0;text-wrap:balance}
+h2 .yomi{display:block;font-size:14px;line-height:1.3;font-weight:500;color:var(--mute);letter-spacing:.06em;margin-bottom:2px}   /* 駅の詳細の駅名だけにふりがな（data.json の k） */
 h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px 0 10px;border-radius:999px;border:1px solid var(--line);background:none;cursor:pointer;font-size:15px}
@@ -286,7 +287,7 @@ function stationHTML(i){const g=G[i];
     return `<li class="nb"><span class="ln" style="--c:${l.c}"><i></i>${esc(short(l.n))}</span><span class="nbs">${ns.length?ns.map(n=>`<button class="nbb" data-g="${n}">${esc(G[n].n)}<em>${fmt(dist(g,G[n]))}</em></button>`).join(''):'<span class="empty">データ範囲の端です</span>'}</span></li>`}).join('');
   const near=G.filter(o=>o.i!==i).map(o=>[o,dist(g,o)]).sort((a,b)=>a[1]-b[1]).slice(0,5);
   const sp=g.sp||[];
-  return `<div class="grip"></div><div class="top"><div><span class="kicker">${g.o?'23区外（隣接駅）':esc(g.w)}</span><h2>${esc(g.n)}</h2></div><button class="fav" data-fav="${i}" aria-pressed="${isFav(i)}" aria-label="お気に入り" title="お気に入り">${isFav(i)?'★':'☆'}</button><button class="x" data-x aria-label="閉じる">×</button></div>
+  return `<div class="grip"></div><div class="top"><div><span class="kicker">${g.o?'23区外（隣接駅）':esc(g.w)}</span><h2>${g.k?`<span class="yomi">${esc(g.k)}</span>`:''}${esc(g.n)}</h2></div><button class="fav" data-fav="${i}" aria-pressed="${isFav(i)}" aria-label="お気に入り" title="お気に入り">${isFav(i)?'★':'☆'}</button><button class="x" data-x aria-label="閉じる">×</button></div>
   <h3>乗り入れ路線（${g.l.length}）</h3><div class="chips">${g.l.map(li=>chip(L[li])).join('')}</div>
   <h3>隣の駅（直線距離）</h3><ul class="rows">${nbRows}</ul>
   <h3>近くの駅（直線距離）</h3><ul class="rows">${near.map(([o,d])=>`<li><button class="row" data-g="${o.i}"><span>${esc(o.n)}<small>${o.l.length}路線</small></span><em>${fmt(d)}</em></button></li>`).join('')}</ul>
@@ -302,9 +303,9 @@ function aboutHTML(){return `<div class="grip"></div><div class="top"><div><span
   <h3>出典</h3>
   <ul>
   <li>駅・路線: <a href="https://ekidata.jp/" ${EXT}>駅データ.jp</a> のデータを加工して作成</li>
-  <li>線路の形状: 「国土数値情報（鉄道データ）」（国土交通省）（<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html" ${EXT}>https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html</a>）を加工して作成</li>
+  <li>線路の形状・新幹線の駅: 「国土数値情報（鉄道データ）」（国土交通省）（<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html" ${EXT}>https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html</a>）を加工して作成</li>
   <li>背景地図: <a href="https://maps.gsi.go.jp/development/ichiran.html" ${EXT}>地理院タイル</a>（淡色地図）を加工して作成（色・明るさを調整）</li>
-  <li>名所: <a href="https://www.wikidata.org/" ${EXT}>Wikidata</a>（CC0）</li>
+  <li>名所: <a href="https://www.wikidata.org/" ${EXT}>Wikidata</a>（CC0）。名所と駅名のふりがな</li>
   </ul>
   <p class="note">このアプリは個人が作成したもので、国土交通省・国土地理院・鉄道事業者が作成したものではありません。</p>
   <h3>ソフトウェア・フォント</h3>
