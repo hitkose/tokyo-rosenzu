@@ -39,7 +39,7 @@ def build(filt):
   if not keys: return None
   arr=np.array(keys);T=cKDTree(arr)
   for i,j in T.query_pairs(0.02):
-    G.add_edge(keys[i],keys[j],weight=math.dist(keys[i],keys[j])*3)
+    G.add_edge(keys[i],keys[j],weight=math.dist(keys[i],keys[j])*3+0.3)   # 別の線路への乗り移り。並んだ線路を行き来してジグザグにならないよう重くする（1回0.3km分）
   return G,T,keys
 EXCL={'11328','11311'}
 jn=list(csv.DictReader(open(RAW+'join.csv',encoding='utf-8-sig')))
@@ -90,6 +90,35 @@ def trim(r):
   da,i,ti,qa=near(pa);db,j,tj,qb=near(pb)
   if (i,ti)>=(j,tj): return r,da,db   # 始点と終点の順が逆になるときは切りそろえない
   return [qa]+path[i+1:j+1]+[qb],da,db
+def despike(pts,ang=100,short=0.08):
+  """経路に残る短い行き戻り（向きが100度以上変わり、前後どちらかが80m未満の点）を取り除く"""
+  pts=list(pts);changed=True
+  while changed and len(pts)>2:
+    changed=False
+    for i in range(1,len(pts)-1):
+      a,b,c=pts[i-1],pts[i],pts[i+1]
+      ux,uy=b[0]-a[0],b[1]-a[1];vx,vy=c[0]-b[0],c[1]-b[1];la,lb=math.hypot(ux,uy),math.hypot(vx,vy)
+      if la==0 or lb==0 or math.degrees(math.acos(max(-1,min(1,(ux*vx+uy*vy)/la/lb))))>ang and min(la,lb)<short:
+        del pts[i];changed=True;break
+  return pts
+def _turn(a,b,c):
+  ux,uy=b[0]-a[0],b[1]-a[1];vx,vy=c[0]-b[0],c[1]-b[1];la,lb=math.hypot(ux,uy),math.hypot(vx,vy)
+  if la==0 or lb==0: return 0
+  return math.degrees(math.acos(max(-1,min(1,(ux*vx+uy*vy)/la/lb))))
+def dejog(pts,short=0.06):
+  """並んだ線路へ乗り移る Z 字形の段（大きく曲がる→短い線→逆に曲がって元の向き）と、区間の端の折り返しを取り除く"""
+  pts=list(pts);changed=True
+  while changed and len(pts)>3:
+    changed=False
+    for i in range(1,len(pts)-2):
+      a,b,c,d=pts[i-1],pts[i],pts[i+1],pts[i+2]
+      if math.dist(b,c)<short and _turn(a,b,c)>40 and _turn(b,c,d)>40 and _turn(a,b,d)<35:
+        del pts[i:i+2];changed=True;break
+    if not changed:
+      for i in (1,len(pts)-2):   # 端の折り返し（向きが150度以上変わる）
+        if 0<i<len(pts)-1 and _turn(pts[i-1],pts[i],pts[i+1])>150:
+          del pts[i];changed=True;break
+  return pts
 def dp(pts,eps=0.004):
   if len(pts)<3: return pts
   a,b=np.array(pts[0]),np.array(pts[-1]);P=np.array(pts[1:-1])
@@ -101,6 +130,17 @@ import os
 if os.path.exists('data/via_points.csv'):
   for row in csv.DictReader(l for l in open('data/via_points.csv',encoding='utf-8') if not l.startswith('#')):
     VIA.setdefault((row['路線名'],row['駅1'],row['駅2']),[]).append((float(row['緯度']),float(row['経度'])))
+# CSV の路線名はアプリの表示名（「(東京～熱海)」のような区間の注記を外したもの）で書く
+import re as _re
+_lname=lambda l:_re.sub(r'\([^)]*～[^)]*\)','',ln[l]['line_name'])
+# 路線ごとの駅の位置の指定（data/station_pos.csv）。なければ駅データ.jp の座標
+POS={}
+if os.path.exists('data/station_pos.csv'):
+  for row in csv.DictReader(l for l in open('data/station_pos.csv',encoding='utf-8') if not l.startswith('#')):
+    POS[row['路線名'],row['駅名']]=(float(row['緯度']),float(row['経度']))
+def spos(l,c):
+  q=POS.get((_lname(l),act[c]['station_name']))
+  return xy(q[1],q[0]) if q else xy(float(act[c]['lon']),float(act[c]['lat']))
 geo={};anchor={};stats=collections.Counter()  # anchor: 駅コード → 線路上の駅の位置（km）
 for l,es in edges.items():
   co=ln[l]['company_cd'];ops=OPS.get(co)
@@ -118,9 +158,9 @@ for l,es in edges.items():
   g2=graph_for((tuple(ops),None),lambda op,nm,ops=ops:op in ops)
   rs={};ends=collections.defaultdict(list)
   for a,b in es:
-    pa=xy(float(act[a]['lon']),float(act[a]['lat']));pb=xy(float(act[b]['lon']),float(act[b]['lat']))
+    pa=spos(l,a);pb=spos(l,b)
     # 経由点（data/via_points.csv。スイッチバックの信号場など）があれば、駅→経由点→…→駅 の順にたどる
-    key=(ln[l]['line_name'],act[a]['station_name'],act[b]['station_name']);vs=VIA.get(key)
+    key=(_lname(l),act[a]['station_name'],act[b]['station_name']);vs=VIA.get(key)
     if vs is None and (key[0],key[2],key[1]) in VIA: vs=VIA[(key[0],key[2],key[1])][::-1]
     pts=[pa]+[xy(lo,la) for la,lo in (vs or [])]+[pb];r=[];src='via' if vs else 'name'
     for p,q in zip(pts,pts[1:]):
@@ -142,7 +182,7 @@ for l,es in edges.items():
     anchor[c]=(sum(p[0] for p in ps)/len(ps),sum(p[1] for p in ps)/len(ps))
   for (a,b),r in rs.items():
     r=[anchor[a]]+list(r[1:-1])+[anchor[b]]
-    r=dp([tuple(p) for p in r])
+    r=dp(dejog(despike([tuple(p) for p in r])))
     geo[f'{l}|{a}|{b}']=[[round(35.69+y/110.57,5),round(139.74+x/(K*111.32),5)] for x,y in r]
 print(stats,sum(len(v) for v in geo.values()))
 json.dump(geo,open('build/geo.json','w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))

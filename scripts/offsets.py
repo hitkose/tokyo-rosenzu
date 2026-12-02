@@ -12,7 +12,7 @@
 """
 import json,math,collections
 
-D=0.040      # km: これより近くを並行していれば同じ区間とみなす
+D=0.012      # km: これより近くを並行していれば同じ線路とみなしてずらす（ユーザー指定: 折れ曲がりのほうが重なりより問題。別々の線路の並走は重なってよい）
 STEP=0.020   # km: 調べる間隔
 PAR=math.cos(math.radians(25))
 SAME=0.008   # km: 左右の位置の差がこれ以下なら同じ位置とみなす
@@ -35,6 +35,7 @@ for li,l in enumerate(L):
 # 線分を格子に登録する
 segs=[];grid=collections.defaultdict(list)
 for (li,k),pts in poly.items():
+  if '新幹線' in L[li]['n']: continue   # 新幹線は在来線と別の線路。並びの計算に入れない
   P=[xy(*p) for p in pts]
   for j in range(len(P)-1):
     (x1,y1),(x2,y2)=P[j],P[j+1]
@@ -94,6 +95,8 @@ def samples(pts):
   return out
 for li,l in enumerate(L):
   E=l['e'];ne=len(E)
+  if '新幹線' in l['n']:   # 新幹線はずらさず、線路の上にそのまま描く
+    l['w']=[[0,0] for _ in E];l['g']=[[c for p in poly[li,k] for c in p] for k in range(ne)];continue
   # ずらし量は「ひと続き」ごとに1つにする。ひと続き＝乗換駅（2路線以上）または路線の端・分岐から、次の乗換駅・端・分岐まで。
   # 1路線だけの駅の上でずらし量が変わると線が段違いになるため（例: 東急目黒線の不動前、JR横浜線の大口）。
   # 切り替わるのは複数の路線が集まる駅の上だけになる
@@ -127,6 +130,20 @@ for li,l in enumerate(L):
       c=collections.Counter(pv);v=min(c,key=lambda x:(-c[x],abs(x),x))
     for k,f in run: val[k]=v*f
     stat['runs']+=1
+  # ずらし量は路線全体で1つにする（駅で値が変わると線に段差＝折れ曲がりができるため。ユーザー指定: 重なりより折れ曲がりのほうが問題）
+  # 路線を端からたどって各区間の向き o（+1: a→b の向き）をそろえ、区間の長さで重み付けした最も多い値を使う
+  o={};start=next((n for n in adj if len(adj[n])==1),E[0][0] if E else None);seen_n={start};q=[start]
+  while q:
+    n=q.pop()
+    for k in adj[n]:
+      if k in o: continue
+      a,b=E[k];o[k]=1 if a==n else -1;m=b if a==n else a
+      if m not in seen_n: seen_n.add(m);q.append(m)
+  for k in range(ne): o.setdefault(k,1)
+  wt=collections.Counter()
+  for k in range(ne): wt[val[k]*o[k]]+=max(1,len(raw[k]))
+  V=max(wt,key=lambda v:(wt[v],-abs(v),v)) if wt else 0
+  val=[V*o[k] for k in range(ne)]
   W=[[0,val[k]] for k in range(ne)];G2=[[c for p in poly[li,k] for c in p] for k in range(ne)]
   stat['pieces']+=ne;stat['offset_pieces']+=sum(1 for v in val if v)
   l['g']=G2;l['w']=W

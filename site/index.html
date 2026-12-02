@@ -182,7 +182,7 @@ const LINES={type:'FeatureCollection',features:L.flatMap(l=>{const by=new Map();
     for(let m=0;m<w.length;m+=2){const i0=w[m],i1=m+2<w.length?w[m+2]:n-1,v=w[m+1],o=[];
       for(let i=i0;i<=i1;i++)o.push([q[2*i+1],q[2*i]]);
       if(o.length>1){if(!by.has(v))by.set(v,[]);by.get(v).push(o)}}});
-  return[...by].map(([v,cs])=>({type:'Feature',properties:{i:l.i,c:l.c,cd:lighten(l.c),s:v},geometry:{type:'MultiLineString',coordinates:cs}}))})};
+  return[...by].map(([v,cs])=>({type:'Feature',properties:{i:l.i,c:l.c,cd:lighten(l.c),s:v,sk:l.n.includes('新幹線')?1:0},geometry:{type:'MultiLineString',coordinates:cs}}))})};
 const WA={};G.forEach(g=>{if(!g.o)(WA[g.w]=WA[g.w]||[]).push(g)});
 const WARDS={type:'FeatureCollection',features:Object.entries(WA).map(([n,a])=>({type:'Feature',properties:{n},
   geometry:pt(a.reduce((s,g)=>s+g.lo,0)/a.length,a.reduce((s,g)=>s+g.la,0)/a.length)}))};
@@ -195,6 +195,8 @@ const R0=[10,1.6,11,2.0,12,3.0,13,4.6,16,5.6]; // ズームごとの駅の半径
 const byZoom=f=>{const o=['interpolate',['linear'],['zoom']];for(let k=0;k<R0.length;k+=2)o.push(R0[k],f(R0[k+1],R0[k]));return o};
 const LW=['interpolate',['linear'],['zoom'],10,2.2,11,3,12.5,4.5,13.5,6,16,8],LWH=['interpolate',['linear'],['zoom'],10,5.2,11,6,12.5,7.5,13.5,9,16,11];
 // 横にずらす量（線幅の半分 × s）。線幅と同じ間隔で並ぶ
+// 新幹線は線を1.6倍の太さにして、中央に細い線を入れる
+const LWK=w=>w.map((v,i)=>i>=3&&i%2===0?['case',['==',['get','sk'],1],v*1.6,v]:v);
 const LOFF=['interpolate',['linear'],['zoom'],10,['*',['get','s'],1.1],11,['*',['get','s'],1.5],12.5,['*',['get','s'],2.25],13.5,['*',['get','s'],3],16,['*',['get','s'],4]];
 
 let state={g:null,line:null};
@@ -230,8 +232,9 @@ const style={version:8,glyphs:new URL('glyphs/',location.href).href+'{fontstack}
     {id:'bg',type:'background',paint:{'background-color':C.bg}},
     {id:'pale',type:'raster',source:'pale'},
     {id:'wards',type:'symbol',source:'wards',maxzoom:ZS.wardOff,layout:{'text-field':['get','n'],'text-font':FB,'text-size':['step',['zoom'],13,ZS.hideSingle,15],'text-allow-overlap':true,'text-ignore-placement':true}},
-    {id:'lines',type:'line',source:'lines',layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LW}},
-    {id:'line-hl',type:'line',source:'lines',filter:['==',['get','i'],-1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LWH}},
+    {id:'lines',type:'line',source:'lines',layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LWK(LW)}},
+    {id:'line-hl',type:'line',source:'lines',filter:['==',['get','i'],-1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LWK(LWH)}},
+    {id:'lines-sk',type:'line',source:'lines',filter:['==',['get','sk'],1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':['interpolate',['linear'],['zoom'],7,.4,10,.8,11,1,12.5,1.5,13.5,2,16,2.8]}},   // 新幹線: 線の中央の細い線
     {id:'hub-o',type:'line',source:'hubs',minzoom:HUBZ,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],HUBZ,15,17,22]}},
     {id:'hub-i',type:'line',source:'hubs',minzoom:HUBZ,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],HUBZ,11.5,17,18]}},
     {id:'plat',type:'circle',source:'plats',minzoom:HUBZ,paint:{'circle-radius':['interpolate',['linear'],['zoom'],HUBZ,3,17,4.5],'circle-stroke-width':2}},
@@ -269,7 +272,8 @@ function paint(){
   set('wards','text-color',C.mute);set('wards','text-opacity',.55);set('wards','text-halo-color',C.bg);set('wards','text-halo-width',1.5);
   const lc=['get',dark?'cd':'c'];
   set('lines','line-color',lc);set('lines','line-opacity',ids?.13:1);
-  set('line-hl','line-color',lc);map.setFilter('line-hl',['==',['get','i'],state.line??-1]);
+  set('line-hl','line-color',lc);
+  set('lines-sk','line-color',C.bg);set('lines-sk','line-opacity',ids?['case',['==',['get','i'],state.line??-1],1,.13]:1);map.setFilter('line-hl',['==',['get','i'],state.line??-1]);
   // 駅（帯で描く駅の縮小時の丸 st-hub も同じ見た目）
   const SS=(k,v)=>{set('st',k,v);set('st-hub',k,v)};
   const sc=pref.icon==='small'?.6:1,edge=['case',['==',['get','o'],1],C.mute,C.ink];
