@@ -158,6 +158,20 @@ readColors();
 const pt=(lo,la)=>({type:'Point',coordinates:[lo,la]});
 const ST={type:'FeatureCollection',features:G.map(g=>{const c=L[g.l[0]].c;
   return{type:'Feature',id:g.i,geometry:pt(g.lo,g.la),properties:{i:g.i,n:g.n,nl:g.l.length,tr:g.l.length>1?1:0,o:g.o?1:0,pr:g.l.length-(g.o?.5:0),lc:c,lcd:lighten(c)}}})};
+// ターミナル駅: 路線ごとのホームの位置（L[].s の座標）が離れている乗換駅は、拡大したとき
+// 各ホームを包む角丸の帯（駅の中心から各ホームへの太い線）と、路線ごとのホームの小さな丸で描く
+const HUBZ=14;   // これ以上拡大したら帯で描く
+const HUBS=[],PLATS=[],hubSet=new Set();
+G.forEach(g=>{if(g.l.length<2)return;const ps=[];
+  g.l.forEach(li=>L[li].s.forEach(s=>{if(s[0]===g.i&&!ps.some(q=>Math.abs(q[0]-s[2])<2.5e-4&&Math.abs(q[1]-s[1])<2e-4))ps.push([s[2],s[1],li])}));
+  if(ps.length<2)return;
+  const k=Math.cos(g.la*Math.PI/180),far=Math.max(...ps.map(q=>Math.hypot((q[0]-g.lo)*k,q[1]-g.la)));
+  if(far<3.5e-4)return;   // ホームが約40m以内に収まる駅は丸1つのまま
+  hubSet.add(g.i);
+  HUBS.push({type:'Feature',properties:{i:g.i},geometry:{type:'MultiLineString',coordinates:ps.map(q=>[[g.lo,g.la],[q[0],q[1]]])}});
+  ps.forEach(q=>PLATS.push({type:'Feature',properties:{i:g.i,c:L[q[2]].c,cd:lighten(L[q[2]].c)},geometry:pt(q[0],q[1])}));
+});
+ST.features.forEach(f=>f.properties.hub=hubSet.has(f.properties.i)?1:0);
 // 路線の線形。同じ区間を走る路線を並べて描くため、ずらし量 s（線幅の半分単位、正なら進行方向の右）ごとに分ける
 const LINES={type:'FeatureCollection',features:L.flatMap(l=>{const by=new Map();
   l.e.forEach(([a,b],k)=>{const q=l.g&&l.g[k],w=(l.w&&l.w[k])||[0,0];
@@ -209,15 +223,19 @@ const fontUrl=w=>new URL('fonts/zkgn-'+w+'.woff2',location.href).href;
 const style={version:8,glyphs:new URL('glyphs/',location.href).href+'{fontstack}/{range}.pbf',
   'font-faces':{'ZKGN Regular':[{url:fontUrl(500)}],'ZKGN Bold':[{url:fontUrl(700)}]},
   sources:{pale:{type:'raster',tiles:['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],tileSize:256,minzoom:9,maxzoom:18,bounds:MAP_BOUNDS,attribution:GSI},
-    lines:{type:'geojson',data:LINES},st:{type:'geojson',data:ST},wards:{type:'geojson',data:WARDS}},
+    lines:{type:'geojson',data:LINES},st:{type:'geojson',data:ST},hubs:{type:'geojson',data:{type:'FeatureCollection',features:HUBS}},plats:{type:'geojson',data:{type:'FeatureCollection',features:PLATS}},wards:{type:'geojson',data:WARDS}},
   layers:[
     {id:'bg',type:'background',paint:{'background-color':C.bg}},
     {id:'pale',type:'raster',source:'pale'},
     {id:'wards',type:'symbol',source:'wards',maxzoom:ZS.wardOff,layout:{'text-field':['get','n'],'text-font':FB,'text-size':['step',['zoom'],13,ZS.hideSingle,15],'text-allow-overlap':true,'text-ignore-placement':true}},
     {id:'lines',type:'line',source:'lines',layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LW}},
     {id:'line-hl',type:'line',source:'lines',filter:['==',['get','i'],-1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LWH}},
+    {id:'hub-o',type:'line',source:'hubs',minzoom:HUBZ,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],HUBZ,15,17,22]}},
+    {id:'hub-i',type:'line',source:'hubs',minzoom:HUBZ,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],HUBZ,11.5,17,18]}},
+    {id:'plat',type:'circle',source:'plats',minzoom:HUBZ,paint:{'circle-radius':['interpolate',['linear'],['zoom'],HUBZ,3,17,4.5],'circle-stroke-width':2}},
     {id:'fav',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+4.5),'circle-color':'#f5b301'}},   // お気に入りの駅の黄色い輪
-    {id:'st',type:'circle',source:'st'},
+    {id:'st',type:'circle',source:'st',filter:['!=',['get','hub'],1]},
+    {id:'st-hub',type:'circle',source:'st',filter:['==',['get','hub'],1],maxzoom:HUBZ},   // 帯で描く駅も、縮小時は丸1つ
     {id:'sel-o',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+6)}},
     {id:'sel-i',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+2)}},
     ...LABELS.map(([id,f,minzoom])=>({id,type:'symbol',source:'st',minzoom,filter:f,layout:labLayout})),
@@ -250,20 +268,24 @@ function paint(){
   const lc=['get',dark?'cd':'c'];
   set('lines','line-color',lc);set('lines','line-opacity',ids?.13:1);
   set('line-hl','line-color',lc);map.setFilter('line-hl',['==',['get','i'],state.line??-1]);
-  // 駅
+  // 駅（帯で描く駅の縮小時の丸 st-hub も同じ見た目）
+  const SS=(k,v)=>{set('st',k,v);set('st-hub',k,v)};
   const sc=pref.icon==='small'?.6:1,edge=['case',['==',['get','o'],1],C.mute,C.ink];
   const R=b=>['*',['+',b,['*',1.4,['get','tr']]],['case',['==',['get','o'],1],.8,1],sc];
   const onL=ids?inL:false;  // 強調中の路線の駅か（強調していなければ常に false）
   const hide=['all',['<',['get','nl'],2],['!',onL]];
-  set('st','circle-radius',['interpolate',['linear'],['zoom'],10,['case',hide,0,R(1.6)],ZS.hideSingle-.02,['case',hide,0,R(1.9)],ZS.hideSingle,R(1.9),11,R(2.0),12,R(3.0),13,R(4.6),16,R(5.6)]);
+  SS('circle-radius',['interpolate',['linear'],['zoom'],10,['case',hide,0,R(1.6)],ZS.hideSingle-.02,['case',hide,0,R(1.9)],ZS.hideSingle,R(1.9),11,R(2.0),12,R(3.0),13,R(4.6),16,R(5.6)]);
   const one=['all',['==',['get','o'],0],['==',['get','nl'],1]];
   // 縁取りの太さ。丸を隠したズームでは縁取りも0にする（wLo: 縮小時、wHi: 拡大時）
   const SW=(wLo,wHi)=>['step',['zoom'],['case',hide,0,wLo],ZS.hideSingle,wHi];
-  if(pref.icon==='dot'){set('st','circle-color',edge);set('st','circle-stroke-color',C.bg);set('st','circle-stroke-width',SW(1,1))}
-  else if(pref.icon==='line'){set('st','circle-color',C.bg);set('st','circle-stroke-color',['case',one,['get',dark?'lcd':'lc'],edge]);
-    set('st','circle-stroke-width',SW(['case',one,1.8,1.2],['case',one,2.4,1.6]))}
-  else{set('st','circle-color',C.bg);set('st','circle-stroke-color',edge);set('st','circle-stroke-width',SW(1.2,1.6))}
-  const op=ids?['case',inL,1,.2]:1;set('st','circle-opacity',op);set('st','circle-stroke-opacity',op);
+  if(pref.icon==='dot'){SS('circle-color',edge);SS('circle-stroke-color',C.bg);SS('circle-stroke-width',SW(1,1))}
+  else if(pref.icon==='line'){SS('circle-color',C.bg);SS('circle-stroke-color',['case',one,['get',dark?'lcd':'lc'],edge]);
+    SS('circle-stroke-width',SW(['case',one,1.8,1.2],['case',one,2.4,1.6]))}
+  else{SS('circle-color',C.bg);SS('circle-stroke-color',edge);SS('circle-stroke-width',SW(1.2,1.6))}
+  const op=ids?['case',inL,1,.2]:1;SS('circle-opacity',op);SS('circle-stroke-opacity',op);
+  // ターミナル駅の帯とホームの丸
+  set('hub-o','line-color',C.ink);set('hub-i','line-color',C.bg);set('hub-o','line-opacity',op);set('hub-i','line-opacity',op);
+  set('plat','circle-color',C.bg);set('plat','circle-stroke-color',['get',dark?'cd':'c']);set('plat','circle-opacity',op);set('plat','circle-stroke-opacity',op);
   map.setFilter('fav',['in',['get','i'],['literal',favIds()]]);set('fav','circle-opacity',ids?['case',inL,1,.2]:1);
   set('sel-o','circle-color',C.ink);set('sel-i','circle-color',C.bg);
   map.setFilter('sel-o',['==',['get','i'],sel]);map.setFilter('sel-i',['==',['get','i'],sel]);
@@ -382,6 +404,8 @@ addEventListener('keydown',e=>{if(e.key!=='Escape'||document.activeElement===q)r
 function hit(p){let best=null,bd=22;
   for(const g of G){const s=map.project([g.lo,g.la]),d=Math.hypot(s.x-p.x,s.y-p.y);if(d<bd){bd=d;best=g.i}}
   if(best!==null&&bd<10)return best;
+  const hb=map.queryRenderedFeatures([[p.x-3,p.y-3],[p.x+3,p.y+3]],{layers:['plat','hub-i','hub-o']});
+  if(hb.length)return hb[0].properties.i;
   const f=map.queryRenderedFeatures([[p.x-6,p.y-6],[p.x+6,p.y+6]],{layers:LAB_IDS});
   return f.length?f[0].properties.i:best}
 map.on('click',e=>{if(swallow){swallow=false;return}const g=hit(e.point);
