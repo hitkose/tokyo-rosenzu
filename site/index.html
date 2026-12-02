@@ -12,8 +12,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="23区路線図">
 <script>try{const t=JSON.parse(localStorage.getItem('rosenzu-pref')||'{}').theme;if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
-<link href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.20.0/dist/maplibre-gl.css" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="vendor/maplibre-gl/maplibre-gl.css" rel="stylesheet">
+<style>
+/* フォントは同梱（scripts/fonts.py で使う文字だけに絞ったもの）。Google Fonts には接続しない */
+@font-face{font-family:"Zen Kaku Gothic New";font-weight:400;font-display:swap;src:url(fonts/zkgn-400.woff2) format("woff2")}
+@font-face{font-family:"Zen Kaku Gothic New";font-weight:500;font-display:swap;src:url(fonts/zkgn-500.woff2) format("woff2")}
+@font-face{font-family:"Zen Kaku Gothic New";font-weight:700;font-display:swap;src:url(fonts/zkgn-700.woff2) format("woff2")}
+</style>
 <style>
 /* VOICE: 駅の案内サインのように簡潔で迷わない
    IDEA: 駅構内に掲げられた東京の路線案内図
@@ -118,7 +123,7 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
 <section id="sheet" class="off" aria-live="polite"></section>
 <span id="probe"></span>
 <script type="module">
-import * as maplibregl from 'https://cdn.jsdelivr.net/npm/maplibre-gl@6.20.0/dist/maplibre-gl.mjs';
+import * as maplibregl from './vendor/maplibre-gl/maplibre-gl.mjs';
 
 const sheet=document.getElementById('sheet'),hdr=document.querySelector('header'),probe=document.getElementById('probe'),mapEl=document.getElementById('map');
 let D;
@@ -177,7 +182,7 @@ const LOFF=['interpolate',['linear'],['zoom'],10,['*',['get','s'],1.1],11,['*',[
 
 let state={g:null,line:null};
 const hlIds=()=>state.line===null?null:L[state.line].order;
-const FR=['NotoSansCJKjp-Regular'],FB=['NotoSansCJKjp-Bold'];
+const FR=['ZKGN Regular'],FB=['ZKGN Bold'];
 const big=['>=',['get','nl'],4];
 // お気に入りの駅。データを作り直しても変わらないよう「駅名@緯度,経度（約100m単位）」で覚える
 const favKey=g=>g.n+'@'+g.la.toFixed(3)+','+g.lo.toFixed(3);
@@ -198,7 +203,10 @@ const allIds=G.filter(g=>!g.o).map(g=>g.i);
 const MAP_BOUNDS=(()=>{let x0=180,y0=90,x1=-180,y1=-90;for(const g of G){x0=Math.min(x0,g.lo);x1=Math.max(x1,g.lo);y0=Math.min(y0,g.la);y1=Math.max(y1,g.la)}
   const m=0.02;return[x0-m*1.25,y0-m,x1+m*1.25,y1+m]})();
 const GSI='<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
-const style={version:8,glyphs:'https://maps.gsi.go.jp/xyz/noto-jp/{fontstack}/{range}.pbf',
+// 地図の文字は同梱のフォントから端末で描く（地理院のグリフには接続しない）。glyphs は形式上必要なだけで、読み込まれない
+const fontUrl=w=>new URL('fonts/zkgn-'+w+'.woff2',location.href).href;
+const style={version:8,glyphs:new URL('glyphs/',location.href).href+'{fontstack}/{range}.pbf',
+  'font-faces':{'ZKGN Regular':[{url:fontUrl(500)}],'ZKGN Bold':[{url:fontUrl(700)}]},
   sources:{pale:{type:'raster',tiles:['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],tileSize:256,minzoom:9,maxzoom:18,bounds:MAP_BOUNDS,attribution:GSI},
     lines:{type:'geojson',data:LINES},st:{type:'geojson',data:ST},wards:{type:'geojson',data:WARDS}},
   layers:[
@@ -302,8 +310,15 @@ function aboutHTML(){return `<div class="grip"></div><div class="top"><div><span
   <h3>ソフトウェア・フォント</h3>
   <ul>
   <li><a href="https://maplibre.org/" ${EXT}>MapLibre GL JS</a>（BSD 3-Clause License）</li>
-  <li>Zen Kaku Gothic New（SIL Open Font License）</li>
-  <li>Noto Sans CJK JP（SIL Open Font License、国土地理院の配信を利用）</li>
+  <li>Zen Kaku Gothic New（SIL Open Font License 1.1）</li>
+  <li>Capacitor（MIT License、Android アプリ版のみ）</li>
+  </ul>
+  <p><a href="licenses.html">ライセンスの全文</a>（いずれも同梱しています）</p>
+  <h3>外部への接続と保存するデータ</h3>
+  <ul>
+  <li>背景地図を表示するため、国土地理院のサーバー（cyberjapandata.gsi.go.jp）から地図の画像を読み込みます。このとき、お使いの端末の IP アドレスなど通常の通信の情報が国土地理院に届きます。設定で背景地図を「非表示」にすると接続しません</li>
+  <li>それ以外の外部サービス（アクセス解析・広告・フォント配信など）には接続しません。Web 版はこのページを配信する GitHub Pages から読み込みます</li>
+  <li>設定とお気に入りの駅は、お使いの端末（ブラウザ）の中にだけ保存し、どこにも送りません</li>
   </ul>
   <h3>ソースコード</h3>
   <p><a href="https://github.com/hitkose/tokyo-rosenzu" ${EXT}>github.com/hitkose/tokyo-rosenzu</a></p>

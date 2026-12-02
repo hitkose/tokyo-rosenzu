@@ -1,9 +1,9 @@
 // オフラインでも路線図を開けるようにする Service Worker
 // - アプリ本体・data.json: ネット優先（更新がすぐ届くように）。つながらなければ保存したものを使う
-// - MapLibre（バージョン固定）・Webフォント・地理院のグリフ: 保存したものを優先
+// - MapLibre とフォントは同梱（同じサイトのファイルとしてネット優先で保存）
 // - 地理院タイル: 保存しない（そのまま通す）
-const CACHE='rosenzu-v2';  // 同じドメインの別アプリ（tokyo-rosenzu / shutoken-rosenzu）とキャッシュを分ける
-const CORE=['./','./data.json','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png','./icons/favicon-32.png'];
+const CACHE='rosenzu-v3';  // 同じドメインの別アプリ（tokyo-rosenzu / shutoken-rosenzu）とキャッシュを分ける
+const CORE=['./','./data.json','./licenses.html','./vendor/maplibre-gl/maplibre-gl.mjs','./vendor/maplibre-gl/maplibre-gl-shared.mjs','./vendor/maplibre-gl/maplibre-gl-worker.mjs','./vendor/maplibre-gl/maplibre-gl.css','./fonts/zkgn-400.woff2','./fonts/zkgn-500.woff2','./fonts/zkgn-700.woff2','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png','./icons/favicon-32.png'];
 const STATIC=/^https:\/\/(cdn\.jsdelivr\.net\/npm\/maplibre-gl@|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/|maps\.gsi\.go\.jp\/xyz\/noto-jp\/)/;
 
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
