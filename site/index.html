@@ -82,7 +82,7 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
 .btn.ic{margin-left:0;width:46px;padding:0;display:grid;place-items:center}
 .btn.ic svg{width:22px;height:22px}
 /* 狭い画面（表示サイズを大きくした端末など、幅380px以下）では上部の余白を詰めて検索欄の幅を確保する */
-@media(max-width:380px){header{gap:6px;padding:8px}.badge{padding:3px}.badge b{padding:0 7px;font-size:12px}.search input{padding:0 10px;font-size:15px}.btn{padding:0 10px}.btn.ic{width:42px}}
+@media(max-width:380px){header{gap:6px;padding:8px}.badge{padding:3px}.badge b{padding:0 7px;font-size:12px}.search input{padding:0 10px;font-size:15px}.btn{padding:0 10px}.btn.ic{width:42px}.seg.icons .opt{gap:4px;padding:0 4px;font-size:13px;white-space:nowrap}.seg.icons .opt svg{width:26px}}
 #settings{position:fixed;top:64px;right:12px;width:min(320px,calc(100% - 24px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px #0003;padding:6px 16px 16px;z-index:5}
 #settings{max-height:calc(100dvh - 76px);overflow:auto}
 #settings[hidden]{display:none}
@@ -380,6 +380,7 @@ function aboutHTML(){return `<div class="grip"></div><div class="top"><div><span
   <li><a href="https://maplibre.org/" ${EXT}>MapLibre GL JS</a>（BSD 3-Clause License）</li>
   <li>Zen Kaku Gothic New（SIL Open Font License 1.1）</li>
   <li>Capacitor（MIT License、Android アプリ版のみ）</li>
+  <li>AndroidX・Kotlin 標準ライブラリ（Apache License 2.0、Android アプリ版のみ）</li>
   </ul>
   <p><a href="licenses.html">ライセンスの全文</a>（いずれも同梱しています）</p>
   <h3>外部への接続と保存するデータ</h3>
