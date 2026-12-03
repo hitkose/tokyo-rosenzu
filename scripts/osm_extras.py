@@ -1,12 +1,14 @@
 """手順7（試験的機能）: OpenStreetMap の航路・貨物線・ケーブルカー/ロープウェイを site/osm.json に書き出す
 元データ: data/raw/osm/*.json（Overpass API の結果。航路 route=ferry、貨物線 railway=rail かつ usage=freight/industrial、
   ケーブルカー railway=funicular、ロープウェイ aerialway=cable_car/gondola/mixed_lift）
+ロープウェイ・ケーブルカー: ケーブルカーは国土数値情報（鉄道）の鋼索鉄道（線形・駅・事業者）、ロープウェイは OSM（名前・運営・両端の駅名）。
+  aerial の各要素: n 名前, k 種類, o 運営, src 出典(n02/osm), c 線形, st 駅[[名前,経度,緯度]...], len 長さkm
 出力: site/osm.json = {"ferry":[{"n":名前,"c":[[経度,緯度],...]}...], "freight":[{"n":名前,"c":[...]}...]}
 ライセンス: OpenStreetMap のデータは ODbL 1.0。site/osm.json も ODbL で提供する（アプリに「© OpenStreetMap contributors」を表示する）
 範囲: 路線図の全駅を囲む範囲＋余白約20km（航路は一部でもかかっていれば全体を出す）。線は約10mの許容誤差で間引く
 除外: 駅構内・操車場の線路（service=yard/siding/spur/crossover、名前に「番線」など）、遊園地の乗り物、撤去・廃止されたもの
 """
-import json,glob,math,os,re
+import json,glob,math,os,re,collections
 # 範囲: 路線図の全駅（site/data.json）を囲む範囲＋余白約20km
 _G=json.load(open('site/data.json',encoding='utf-8'))['G']
 BBOX=(min(g['lo'] for g in _G)-0.25,min(g['la'] for g in _G)-0.2,max(g['lo'] for g in _G)+0.25,max(g['la'] for g in _G)+0.2)
@@ -22,7 +24,7 @@ def dp(pts,eps):
   return dp(pts[:i+1],eps)[:-1]+dp(pts[i:],eps)
 
 out={'ferry':[],'freight':[],'aerial':[]};seen=set()
-for p in sorted(glob.glob('data/raw/osm/*.json')):
+for p in sorted(glob.glob('data/raw/osm/[pf]*.json')):
   try: els=json.load(open(p,encoding='utf-8')).get('elements',[])
   except ValueError: print('skip (not JSON):',p);continue   # 取得に失敗した区画
   for e in els:
@@ -40,7 +42,68 @@ for p in sorted(glob.glob('data/raw/osm/*.json')):
     if not any(BBOX[0]<x<BBOX[2] and BBOX[1]<y<BBOX[3] for x,y in c): continue
     seen.add(e['id'])
     c=dp(c,0.0001)
+    if kind=='aerial':
+      out[kind].append({'n':n,'k':{'gondola':'ゴンドラ','mixed_lift':'ゴンドラ'}.get(t.get('aerialway'),'ロープウェイ'),'o':t.get('operator',''),'src':'osm','fun':t.get('railway')=='funicular','c':[[round(x,5),round(y,5)] for x,y in c]});continue
     out[kind].append({'n':n,'c':[[round(x,5),round(y,5)] for x,y in c]})
+# ---- ロープウェイ・ケーブルカーの路線情報と駅 ----
+# ロープウェイ: OSM の線（名前・運営 operator）。駅は OSM の aerialway=station（data/raw/osm/s*.json）を線の両端から200m以内で探す
+km=lambda a,b:math.hypot((a[0]-b[0])*math.cos(math.radians(a[1]))*111.32,(a[1]-b[1])*110.57)
+stn=[]
+for p in sorted(glob.glob('data/raw/osm/s*.json')):
+  try: els=json.load(open(p,encoding='utf-8')).get('elements',[])
+  except ValueError: continue
+  for e in els:
+    q=(e['lon'],e['lat']) if 'lon' in e else (e['center']['lon'],e['center']['lat']) if 'center' in e else None
+    n=(e.get('tags') or {}).get('name:ja') or (e.get('tags') or {}).get('name')
+    if q and n: stn.append((n,q))
+def ends(c):
+  r=[]
+  for q in (c[0],c[-1]):
+    b=min(stn,key=lambda s:km(s[1],q),default=None)
+    r.append([b[0],round(q[0],5),round(q[1],5)] if b and km(b[1],q)<0.2 else ['',round(q[0],5),round(q[1],5)])
+  return r
+aer=[]
+for r in out['aerial']:
+  if r.get('fun'): continue   # OSM のケーブルカーは使わない（国土数値情報のものを使う）
+  r['st']=ends(r['c']);aer.append(r)
+# ケーブルカー: 国土数値情報（鉄道）の鋼索鉄道（N02_001=13）。線形と駅（並び順つき）
+N=json.load(open('data/raw/N02-25_RailroadSection.geojson',encoding='utf-8'))['features']
+S=json.load(open('data/raw/N02-25_Station.geojson',encoding='utf-8'))['features']
+D=json.load(open('site/data.json',encoding='utf-8'))
+have=[(s[2],s[1]) for l in D['L'] if 'ケーブル' in l['n'] or '鋼索' in l['n'] for s in l['s']]   # 路線図に入っているケーブルカーの駅
+fun=collections.defaultdict(list)
+for f in N:
+  pr=f['properties']
+  if pr['N02_001']=='13': fun[pr['N02_003'],pr['N02_004']].append(f['geometry']['coordinates'])
+for (ln_,op),parts in sorted(fun.items()):
+  pts=[tuple(x) for c in parts for x in c]
+  if not any(BBOX[0]<x<BBOX[2] and BBOX[1]<y<BBOX[3] for x,y in pts): continue
+  # 部分線をつないで1本にする（端点が近いものから順に）
+  segs=[list(map(tuple,c)) for c in parts];line=segs.pop(0)
+  while segs:
+    best=min(range(len(segs)),key=lambda i:min(km(line[-1],segs[i][0]),km(line[-1],segs[i][-1]),km(line[0],segs[i][0]),km(line[0],segs[i][-1])))
+    g=segs.pop(best);ds=[km(line[-1],g[0]),km(line[-1],g[-1]),km(line[0],g[-1]),km(line[0],g[0])];k=ds.index(min(ds))
+    line=line+g if k==0 else line+g[::-1] if k==1 else g+line if k==2 else g[::-1]+line
+  sts=[]
+  for f in S:
+    pr=f['properties']
+    if pr['N02_003']==ln_ and pr['N02_004']==op:
+      cs=f['geometry']['coordinates'];q=(sum(x for x,y in cs)/len(cs),sum(y for x,y in cs)/len(cs))
+      i=min(range(len(line)),key=lambda i:km(line[i],q));sts.append((i,pr['N02_005'],q))
+  if any(km(q,h)<0.3 for _,_,q in sts for h in have): continue   # 路線図にすでにある（箱根のケーブルカーなど）
+  sts.sort()
+  name=ln_ if ln_ not in ('鋼索線','ケーブルカー') else op+' '+ln_
+  aer.append({'n':name,'k':'ケーブルカー','o':op,'src':'n02','c':[[round(x,5),round(y,5)] for x,y in dp(line,0.0001)],'st':[[n,round(q[0],5),round(q[1],5)] for _,n,q in sts]})
+out['aerial']=aer
+# 名前のない短い線と、同じ名前で上り下りなどが2本ある重複は除く
+seen_n=set();keep=[]
+for r in out['aerial']:
+  l_=sum(km(r['c'][i],r['c'][i+1]) for i in range(len(r['c'])-1))
+  key=(r['n'],tuple(sorted(x[0] for x in r['st'])))
+  if not r['n'] or l_<0.05 or key in seen_n: continue
+  seen_n.add(key);keep.append(r)
+out['aerial']=keep
+for r in out['aerial']: r['len']=round(sum(km(r['c'][i],r['c'][i+1]) for i in range(len(r['c'])-1)),2)
 for k in out: out[k].sort(key=lambda r:(r['n'],r['c'][0]))
 json.dump(out,open('site/osm.json','w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
 print('ferry',len(out['ferry']),'freight',len(out['freight']),'aerial',len(out['aerial']),round(os.path.getsize('site/osm.json')/1024),'KB')
