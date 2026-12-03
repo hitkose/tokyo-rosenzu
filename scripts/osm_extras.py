@@ -2,6 +2,7 @@
 元データ: data/raw/osm/*.json（Overpass API の結果。航路 route=ferry、貨物線 railway=rail かつ usage=freight/industrial、
   ケーブルカー railway=funicular、ロープウェイ aerialway=cable_car/gondola/mixed_lift）
 ロープウェイ・ケーブルカー: ケーブルカーは国土数値情報（鉄道）の鋼索鉄道（線形・駅・事業者）、ロープウェイは OSM（名前・運営・両端の駅名）。
+  ロープウェイの駅名は国土地理院最適化ベクトルタイルの注記を優先（data/raw/gsi/ に保存）。
   aerial の各要素: n 名前, k 種類, o 運営, src 出典(n02/osm), c 線形, st 駅[[名前,経度,緯度]...], len 長さkm
 出力: site/osm.json = {"ferry":[{"n":名前,"c":[[経度,緯度],...]}...], "freight":[{"n":名前,"c":[...]}...]}
 ライセンス: OpenStreetMap のデータは ODbL 1.0。site/osm.json も ODbL で提供する（アプリに「© OpenStreetMap contributors」を表示する）
@@ -56,11 +57,42 @@ for p in sorted(glob.glob('data/raw/osm/s*.json')):
     q=(e['lon'],e['lat']) if 'lon' in e else (e['center']['lon'],e['center']['lat']) if 'center' in e else None
     n=(e.get('tags') or {}).get('name:ja') or (e.get('tags') or {}).get('name')
     if q and n: stn.append((n,q))
+# 国土地理院最適化ベクトルタイル（optimal_bvmap-v1）の注記から駅名（vt_code 422）を探す。タイルは data/raw/gsi/ に保存して使い回す
+import urllib.request
+def _tile(lon,lat,z):
+  n=2**z;x=(lon+180)/360*n;y=(1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n;return int(x),int(y)
+_gsi={}
+def gsi_stations(lon,lat,z=15):
+  import mapbox_vector_tile as mvt
+  x,y=_tile(lon,lat,z);key=(z,x,y)
+  if key in _gsi: return _gsi[key]
+  f=f'data/raw/gsi/{z}_{x}_{y}.pbf'
+  if not os.path.exists(f):
+    os.makedirs('data/raw/gsi',exist_ok=True)
+    try:
+      b=urllib.request.urlopen(urllib.request.Request(f'https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/{z}/{x}/{y}.pbf',headers={'User-Agent':'rosenzu-build/1.0 (static site build script)'}),timeout=30).read()
+      open(f,'wb').write(b)
+    except Exception as e: print('gsi tile failed',key,e);_gsi[key]=[];return []
+  t=mvt.decode(open(f,'rb').read());out=[]
+  for ft in t.get('Anno',{}).get('features',[]):
+    pr=ft['properties']
+    if pr.get('vt_code')==422 and pr.get('vt_text') and ft['geometry']['type']=='Point':
+      gx,gy=ft['geometry']['coordinates'];ext=t['Anno'].get('extent',4096);n=2**z
+      lo=(x+gx/ext)/n*360-180;la=math.degrees(math.atan(math.sinh(math.pi*(1-2*(y+1-gy/ext)/n))))
+      out.append((pr['vt_text'],(lo,la)))
+  _gsi[key]=out;return out
+RAILN={x['n'] for x in json.load(open('site/data.json',encoding='utf-8'))['G']}
 def ends(c):
+  """線の両端の駅名: 地理院地図の駅名（300m以内）を優先し、なければ OSM の aerialway=station（200m以内）"""
   r=[]
   for q in (c[0],c[-1]):
+    g=min(gsi_stations(*q),key=lambda s:km(s[1],q),default=None)
     b=min(stn,key=lambda s:km(s[1],q),default=None)
-    r.append([b[0],round(q[0],5),round(q[1],5)] if b and km(b[1],q)<0.2 else ['',round(q[0],5),round(q[1],5)])
+    gn=g[0] if g and km(g[1],q)<0.3 else '';on=b[0] if b and km(b[1],q)<0.2 else ''
+    # 地理院の駅名が近くの鉄道の駅（路線図の駅）のもので、OSM に別の駅名があれば OSM を使う
+    if gn and on and re.sub('駅$','',gn) in RAILN and re.sub('駅$','',on)!=re.sub('駅$','',gn): gn=''
+    nm=gn or on
+    r.append([nm,round(q[0],5),round(q[1],5)])
   return r
 aer=[]
 for r in out['aerial']:
