@@ -84,6 +84,7 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
 /* 狭い画面（表示サイズを大きくした端末など、幅380px以下）では上部の余白を詰めて検索欄の幅を確保する */
 @media(max-width:380px){header{gap:6px;padding:8px}.badge{padding:3px}.badge b{padding:0 7px;font-size:12px}.search input{padding:0 10px;font-size:15px}.btn{padding:0 10px}.btn.ic{width:42px}}
 #settings{position:fixed;top:64px;right:12px;width:min(320px,calc(100% - 24px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px #0003;padding:6px 16px 16px;z-index:5}
+#settings{max-height:calc(100dvh - 76px);overflow:auto}
 #settings[hidden]{display:none}
 #settings h3:first-of-type{margin-top:10px}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -112,6 +113,18 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
   </div>
   <h3>背景地図</h3>
   <div class="seg two" data-pref="map">
+    <button class="opt" data-v="on">表示</button><button class="opt" data-v="off">非表示</button>
+  </div>
+  <h3>航路（試験的機能）</h3>
+  <div class="seg two" data-pref="ferry">
+    <button class="opt" data-v="on">表示</button><button class="opt" data-v="off">非表示</button>
+  </div>
+  <h3>貨物線など旅客以外の路線（試験的機能）</h3>
+  <div class="seg two" data-pref="freight">
+    <button class="opt" data-v="on">表示</button><button class="opt" data-v="off">非表示</button>
+  </div>
+  <h3>ケーブルカー・ロープウェイ（試験的機能）</h3>
+  <div class="seg two" data-pref="aerial">
     <button class="opt" data-v="on">表示</button><button class="opt" data-v="off">非表示</button>
   </div>
   <h3>駅のアイコン</h3>
@@ -146,8 +159,8 @@ const short=n=>n.replace(/^(東京メトロ|JR)/,'');
 
 // ---- 色 ----
 let C={},dark=false;
-const pref={theme:'auto',icon:'ring',map:'on'};
-try{const p=JSON.parse(localStorage.getItem('rosenzu-pref')||'{}');if(['auto','light','dark'].includes(p.theme))pref.theme=p.theme;if(['ring','dot','line','small'].includes(p.icon))pref.icon=p.icon;if(['on','off'].includes(p.map))pref.map=p.map}catch(e){}
+const pref={theme:'auto',icon:'ring',map:'on',ferry:'off',freight:'off',aerial:'off'};
+try{const p=JSON.parse(localStorage.getItem('rosenzu-pref')||'{}');if(['auto','light','dark'].includes(p.theme))pref.theme=p.theme;if(['ring','dot','line','small'].includes(p.icon))pref.icon=p.icon;if(['on','off'].includes(p.map))pref.map=p.map;for(const k of ['ferry','freight','aerial'])if(['on','off'].includes(p[k]))pref[k]=p[k]}catch(e){}
 // ダークモード用に暗いラインカラーを明るくする
 function lighten(hex){const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,lum=(.299*r+.587*g+.114*b)/255;
   const k=lum<.45?.45:0,f=x=>Math.round(x+(255-x)*k);return `rgb(${f(r)},${f(g)},${f(b)})`}
@@ -227,11 +240,16 @@ const fontUrl=w=>new URL('fonts/zkgn-'+w+'.woff2',location.href).href;
 const style={version:8,glyphs:new URL('glyphs/',location.href).href+'{fontstack}/{range}.pbf',
   'font-faces':{'ZKGN Regular':[{url:fontUrl(500)}],'ZKGN Bold':[{url:fontUrl(700)}]},
   sources:{pale:{type:'raster',tiles:['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],tileSize:256,minzoom:9,maxzoom:18,bounds:MAP_BOUNDS,attribution:GSI},
-    lines:{type:'geojson',data:LINES},st:{type:'geojson',data:ST},hubs:{type:'geojson',data:{type:'FeatureCollection',features:HUBS}},plats:{type:'geojson',data:{type:'FeatureCollection',features:PLATS}},wards:{type:'geojson',data:WARDS}},
+    lines:{type:'geojson',data:LINES},st:{type:'geojson',data:ST},'osm-ferry':{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'},'osm-freight':{type:'geojson',data:{type:'FeatureCollection',features:[]}},'osm-aerial':{type:'geojson',data:{type:'FeatureCollection',features:[]}},hubs:{type:'geojson',data:{type:'FeatureCollection',features:HUBS}},plats:{type:'geojson',data:{type:'FeatureCollection',features:PLATS}},wards:{type:'geojson',data:WARDS}},
   layers:[
     {id:'bg',type:'background',paint:{'background-color':C.bg}},
     {id:'pale',type:'raster',source:'pale'},
     {id:'wards',type:'symbol',source:'wards',maxzoom:ZS.wardOff,layout:{'text-field':['get','n'],'text-font':FB,'text-size':['step',['zoom'],13,ZS.hideSingle,15],'text-allow-overlap':true,'text-ignore-placement':true}},
+    {id:'freight',type:'line',source:'osm-freight',layout:{visibility:'none','line-cap':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],8,1,13,2.2,16,3],'line-dasharray':[2,1.5]}},
+    {id:'aerial',type:'line',source:'osm-aerial',layout:{visibility:'none','line-cap':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],8,1.2,13,2.5,16,3.5]}},
+    {id:'aerial-lab',type:'symbol',source:'osm-aerial',minzoom:12,layout:{visibility:'none','symbol-placement':'line','text-field':['get','n'],'text-font':FR,'text-size':12}},
+    {id:'ferry',type:'line',source:'osm-ferry',layout:{visibility:'none','line-cap':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],7,1.2,13,2.5,16,3.5],'line-dasharray':[1,2]}},
+    {id:'ferry-lab',type:'symbol',source:'osm-ferry',minzoom:10,layout:{visibility:'none','symbol-placement':'line','text-field':['get','n'],'text-font':FR,'text-size':12}},
     {id:'lines',type:'line',source:'lines',layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LWK(LW)}},
     {id:'line-hl',type:'line',source:'lines',filter:['==',['get','i'],-1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LWK(LWH)}},
     {id:'lines-sk',type:'line',source:'lines',filter:['==',['get','sk'],1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':['interpolate',['linear'],['zoom'],7,.4,10,.8,11,1,12.5,1.5,13.5,2,16,2.8]}},   // 新幹線: 線の中央の細い線
@@ -261,12 +279,25 @@ const attr=new maplibregl.AttributionControl({compact:false,customAttribution:'<
 await new Promise(r=>map.once('load',r));
 
 // ---- 見た目を今の状態・テーマ・設定に合わせる ----
+// 航路・貨物線のデータ（OpenStreetMap、ODbL）。初めて表示にしたときに1回だけ読む
+let osmLoad=null;
+function loadOSM(){if(osmLoad)return;osmLoad=fetch('osm.json').then(r=>r.json()).then(o=>{
+  const fc=a=>({type:'FeatureCollection',features:a.map(r=>({type:'Feature',properties:{n:r.n},geometry:{type:'LineString',coordinates:r.c}}))});
+  map.getSource('osm-ferry').setData(fc(o.ferry||[]));map.getSource('osm-freight').setData(fc(o.freight||[]));map.getSource('osm-aerial').setData(fc(o.aerial||[]))}).catch(()=>{osmLoad=null})}
+
 function paint(){
   const ids=hlIds(),sel=state.g??-1,inL=ids?['in',['get','i'],['literal',ids]]:true;
   const set=(l,k,v)=>map.setPaintProperty(l,k,v),lay=(l,k,v)=>map.setLayoutProperty(l,k,v);
   set('bg','background-color',C.bg);
   // 背景地図: 設定で非表示にできる。ダークでは白黒を反転して暗くする
   lay('pale','visibility',pref.map==='off'?'none':'visible');
+  // 航路・貨物線（試験的機能）: 表示にしたときだけ site/osm.json を読む
+  const fo=pref.ferry==='on',fr=pref.freight==='on',ae=pref.aerial==='on';if(fo||fr||ae)loadOSM();
+  for(const id of ['aerial','aerial-lab'])lay(id,'visibility',ae?'visible':'none');
+  set('aerial','line-color',dark?'#d6a2e8':'#8e44ad');set('aerial-lab','text-color',dark?'#d6a2e8':'#8e44ad');set('aerial-lab','text-halo-color',C.bg);set('aerial-lab','text-halo-width',2);
+  for(const id of ['ferry','ferry-lab'])lay(id,'visibility',fo?'visible':'none');lay('freight','visibility',fr?'visible':'none');
+  set('ferry','line-color',dark?'#5aa9e6':'#1f6fb2');set('ferry-lab','text-color',dark?'#8cc4f0':'#1f6fb2');set('ferry-lab','text-halo-color',C.bg);set('ferry-lab','text-halo-width',2);
+  set('freight','line-color',C.mute);set('freight','line-opacity',.8);
   set('pale','raster-saturation',dark?-1:-.5);set('pale','raster-brightness-min',dark?.42:0);set('pale','raster-brightness-max',dark?.07:1);
   set('pale','raster-opacity',dark?1:.55);set('pale','raster-contrast',dark?.1:0);
   set('wards','text-color',C.mute);set('wards','text-opacity',.55);set('wards','text-halo-color',C.bg);set('wards','text-halo-width',1.5);
@@ -334,6 +365,7 @@ function aboutHTML(){return `<div class="grip"></div><div class="top"><div><span
   <li>線路の形状・新幹線の駅: 「国土数値情報（鉄道データ）」（国土交通省）（<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html" ${EXT}>https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html</a>）を加工して作成</li>
   <li>背景地図: <a href="https://maps.gsi.go.jp/development/ichiran.html" ${EXT}>地理院タイル</a>（淡色地図）を加工して作成（色・明るさを調整）</li>
   <li>名所: <a href="https://www.wikidata.org/" ${EXT}>Wikidata</a>（CC0）。名所と駅名のふりがな</li>
+  <li>航路・貨物線・ケーブルカー・ロープウェイ（試験的機能）: © <a href="https://www.openstreetmap.org/copyright" ${EXT}>OpenStreetMap contributors</a>（ODbL）。データ（osm.json）も ODbL で提供します</li>
   </ul>
   <p class="note">このアプリは個人が作成したもので、国土交通省・国土地理院・鉄道事業者が作成したものではありません。</p>
   <h3>ソフトウェア・フォント</h3>

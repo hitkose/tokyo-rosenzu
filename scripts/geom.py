@@ -10,7 +10,8 @@ for f in N:
   if any(BB[0]<x<BB[2] and BB[1]<y<BB[3] for x,y in co):
     segs.append((f['properties']['N02_004'],f['properties']['N02_003'],co))
 K=math.cos(35.7*math.pi/180)
-def xy(lo,la): return ((lo-139.74)*K*111.32,(la-35.69)*110.57)  # km
+LAT0,LON0=35.69,139.74   # 距離計算の基準点
+def xy(lo,la): return ((lo-LON0)*K*111.32,(la-LAT0)*110.57)  # km
 _st=list(csv.DictReader(open(RAW+'station.csv',encoding='utf-8-sig')))
 ln={r['line_cd']:r for r in csv.DictReader(open(RAW+'line.csv',encoding='utf-8-sig'))}
 OPS={'2':['東日本旅客鉄道'],'3':['東海旅客鉄道'],'11':['東武鉄道'],'12':['西武鉄道'],'13':['京成電鉄','北総鉄道'],'14':['京王電鉄'],'15':['小田急電鉄'],'16':['東急電鉄'],'17':['京浜急行電鉄'],'18':['東京地下鉄'],'19':['相模鉄道','東日本旅客鉄道'],'119':['東京都'],'121':['埼玉高速鉄道'],'123':['首都圏新都市鉄道'],'125':['ゆりかもめ'],'148':['東京モノレール'],'149':['東京臨海高速鉄道'],'152':['北総鉄道','京成電鉄']}
@@ -184,6 +185,27 @@ for l,es in edges.items():
     r=[anchor[a]]+list(r[1:-1])+[anchor[b]]
     r=dp(dejog(despike([tuple(p) for p in r])))
     geo[f'{l}|{a}|{b}']=[[round(35.69+y/110.57,5),round(139.74+x/(K*111.32),5)] for x,y in r]
+# 直通運転の路線（data/through.csv）は、駅で2つの路線の線の端を同じ点にそろえる
+if os.path.exists('data/through.csv'):
+  import re as _re2
+  nm=lambda n:_re2.sub(r'[〈（(].*?[〉）)]','',n).replace('ヶ','ケ').strip()
+  bycode={}
+  for row in csv.DictReader(l for l in open('data/through.csv',encoding='utf-8') if not l.startswith('#')):
+    cs=[]
+    for ln_name in (row['路線1'],row['路線2']):
+      c=[c for c,s_ in act.items() if nm(s_['station_name'])==nm(row['駅名']) and _lname(s_['line_cd'])==ln_name and c in anchor] if any(_lname(l)==ln_name for l in edges) else []
+      cs+=c[:1]
+    if len(cs)<2: print('through: not found',row);continue
+    pts=[bycode.get(c,anchor[c]) for c in cs]
+    m=(sum(p[0] for p in pts)/len(pts),sum(p[1] for p in pts)/len(pts))
+    for c in cs: bycode[c]=m
+  ll=lambda p:[round(LAT0+p[1]/110.57,5),round(LON0+p[0]/(K*111.32),5)]
+  for key,v in geo.items():
+    l,a,b=key.split('|')
+    if a in bycode: v[0]=ll(bycode[a])
+    if b in bycode: v[-1]=ll(bycode[b])
+  for c,m in bycode.items(): anchor[c]=m
+  stats['through']=len(bycode)
 print(stats,sum(len(v) for v in geo.values()))
 json.dump(geo,open('build/geo.json','w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
 # 駅の位置（線路上）。build.py が駅の丸の位置と、線形がない区間の端に使う
