@@ -438,8 +438,8 @@ const MAPS=[['北海道','hokkaido-rosenzu','北海道全域'],['首都圏','shu
 const ME='tokyo-rosenzu';
 function mapsHTML(){return `<div class="grip"></div><div class="top"><div><span class="kicker">地域を切り替える</span><h2>路線図の一覧</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
   <ul class="rows">${MAPS.map(([n,r,d])=>r===ME?`<li><div class="row" aria-current="page"><span>${n}<small>${d}</small></span><em class="here">表示中</em></div></li>`
-    :`<li><a class="row" href="https://hitkose.github.io/${r}/"><span>${n}<small>${d}</small></span><em>開く ›</em></a></li>`).join('')}</ul>
-  <p class="note">それぞれ別のアプリです。お気に入りの駅や設定は、アプリごとに保存されます。</p>`}
+    :`<li><a class="row" href="https://hitkose.github.io/${r}/" target="_blank" rel="noopener" aria-label="${n}の路線図を新しいタブで開く"><span>${n}<small>${d}</small></span><em>開く ↗</em></a></li>`).join('')}</ul>
+  <p class="note">新しいタブで開きます。それぞれ別のアプリで、お気に入りの駅や設定はアプリごとに保存されます。</p>`}
 function showMaps(){AS={i:-1,j:-1};state={g:null,line:null};toggleSettings(false);open(mapsHTML());paint()}
 document.addEventListener('click',e=>{if(e.target.closest('[data-maps]')){e.preventDefault();showMaps()}});
 function showAbout(){AS={i:-1,j:-1};state={g:null,line:null};open(aboutHTML());paint()}
