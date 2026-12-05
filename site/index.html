@@ -39,6 +39,8 @@ header{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:8
 header>*{pointer-events:auto}
 .badge{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px;box-shadow:0 2px 12px #0002;flex:none}
 .badge b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px}
+.mapsbtn{all:unset;display:block;cursor:pointer;border-radius:999px;-webkit-tap-highlight-color:transparent}.mapsbtn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}.mapsbtn:active b{opacity:.8}
+a.row{text-decoration:none;color:inherit}.row .here{font-size:12px;color:var(--mute);font-style:normal}
 .badge span{font-weight:700;padding-right:10px;white-space:nowrap}
 @media(max-width:600px){.badge span{display:none}}
 .search{position:relative;flex:1;max-width:420px}
@@ -102,7 +104,7 @@ h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
 <body>
 <div id="map" role="region" aria-label="東京23区の路線図。上の検索欄から駅を探せます。"></div>
 <header>
-  <div class="badge"><b>23</b><span>東京23区 路線図</span></div>
+  <div class="badge"><button type="button" class="mapsbtn" data-maps aria-label="路線図の一覧を開く（表示中: 23）" title="路線図の一覧"><b>23</b></button><span>東京23区 路線図</span></div>
   <div class="search"><input id="q" type="search" placeholder="駅名で検索" autocomplete="off" aria-label="駅名で検索"><ul id="results" role="listbox"></ul></div>
   <button class="btn" id="reset">全体</button>
   <button class="btn ic" id="setbtn" aria-label="設定" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -285,10 +287,10 @@ await new Promise(r=>map.once('load',r));
 
 // ---- 見た目を今の状態・テーマ・設定に合わせる ----
 // 航路・貨物線のデータ（OpenStreetMap、ODbL）。初めて表示にしたときに1回だけ読む
-let osmLoad=null,AER=[];
+let osmLoad=null,AER=[],AS={i:-1,j:-1};  // AS: 選んでいるロープウェイ・ケーブルカーの路線 i と駅 j（-1 はなし）
 function loadOSM(){if(osmLoad)return;osmLoad=fetch('osm.json').then(r=>r.json()).then(o=>{
   const fc=a=>({type:'FeatureCollection',features:a.map((r,i)=>({type:'Feature',properties:{n:r.n,i},geometry:{type:'LineString',coordinates:r.c}}))});
-  AER=o.aerial||[];map.getSource('osm-aerial-st').setData({type:'FeatureCollection',features:AER.flatMap((r,i)=>(r.st||[]).filter(x=>x[0]).map(x=>({type:'Feature',properties:{n:x[0],i},geometry:{type:'Point',coordinates:[x[1],x[2]]}})))});
+  AER=o.aerial||[];map.getSource('osm-aerial-st').setData({type:'FeatureCollection',features:AER.flatMap((r,i)=>(r.st||[]).map((x,j)=>[x,j]).filter(([x])=>x[0]).map(([x,j])=>({type:'Feature',properties:{n:x[0],i,j},geometry:{type:'Point',coordinates:[x[1],x[2]]}})))});
   map.getSource('osm-ferry').setData(fc(o.ferry||[]));map.getSource('osm-freight').setData(fc(o.freight||[]));map.getSource('osm-aerial').setData(fc(o.aerial||[]))}).catch(()=>{osmLoad=null})}
 
 function paint(){
@@ -301,7 +303,8 @@ function paint(){
   const fo=pref.ferry==='on',fr=pref.freight==='on',ae=pref.aerial==='on';if(fo||fr||ae)loadOSM();
   for(const id of ['aerial','aerial-lab','aerial-st','aerial-st-lab'])lay(id,'visibility',ae?'visible':'none');
   set('aerial-st','circle-color',C.bg);set('aerial-st','circle-stroke-color',dark?'#d6a2e8':'#8e44ad');set('aerial-st-lab','text-color',C.ink);set('aerial-st-lab','text-halo-color',C.bg);set('aerial-st-lab','text-halo-width',2);
-  set('aerial','line-color',dark?'#d6a2e8':'#8e44ad');set('aerial-lab','text-color',dark?'#d6a2e8':'#8e44ad');set('aerial-lab','text-halo-color',C.bg);set('aerial-lab','text-halo-width',2);
+  set('aerial','line-color',dark?'#d6a2e8':'#8e44ad');set('aerial','line-width',['interpolate',['linear'],['zoom'],8,['case',['==',['get','i'],AS.i],3,1.2],13,['case',['==',['get','i'],AS.i],5,2.5],16,['case',['==',['get','i'],AS.i],6.5,3.5]]);
+  set('aerial-st','circle-radius',['interpolate',['linear'],['zoom'],11,['case',['all',['==',['get','i'],AS.i],['==',['get','j'],AS.j]],5,2.5],15,['case',['all',['==',['get','i'],AS.i],['==',['get','j'],AS.j]],8,4.5]]);set('aerial-lab','text-color',dark?'#d6a2e8':'#8e44ad');set('aerial-lab','text-halo-color',C.bg);set('aerial-lab','text-halo-width',2);
   for(const id of ['ferry','ferry-lab'])lay(id,'visibility',fo?'visible':'none');lay('freight','visibility',fr?'visible':'none');
   set('ferry','line-color',dark?'#5aa9e6':'#1f6fb2');set('ferry-lab','text-color',dark?'#8cc4f0':'#1f6fb2');set('ferry-lab','text-halo-color',C.bg);set('ferry-lab','text-halo-width',2);
   set('freight','line-color',C.mute);set('freight','line-opacity',.8);
@@ -396,10 +399,24 @@ function aboutHTML(){return `<div class="grip"></div><div class="top"><div><span
 function aerialHTML(i){const r=AER[i],st=(r.st||[]).filter(x=>x[0]);
   const src=r.src==='n02'?'国土数値情報（鉄道データ）':'© OpenStreetMap contributors（ODbL）';
   return `<div class="grip"></div><div class="top"><div><span class="kicker">${esc(r.k)}${r.o?'・'+esc(r.o):''}</span><h2>${esc(r.n)}</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
-  <h3>駅（${st.length}）</h3>${st.length?`<ul class="rows">${st.map(x=>`<li><button class="row" data-aer="${i}" data-lo="${x[1]}" data-la="${x[2]}"><span>${esc(x[0])}</span></button></li>`).join('')}</ul>`:'<p class="empty">駅の情報がありません</p>'}
+  <h3>駅（${st.length}）</h3>${st.length?`<ul class="rows">${(r.st||[]).map((x,j)=>[x,j]).filter(([x])=>x[0]).map(([x,j])=>`<li><button class="row" data-aers="${i},${j}"><span>${esc(x[0])}</span></button></li>`).join('')}</ul>`:'<p class="empty">駅の情報がありません</p>'}
   <h3>長さ（線の長さ）</h3><p class="empty">約 ${r.len>=1?r.len.toFixed(1)+' km':Math.round(r.len*1000)+' m'}</p>
   <p class="note">試験的機能です。出典: ${src}。運行状況は各事業者の情報をご確認ください。</p>`}
-function selectAerial(i){const r=AER[i];if(!r)return;state={g:null,line:null};open(aerialHTML(i));paint();
+// ロープウェイ・ケーブルカーの駅の詳細（鉄道の駅と同じ並び）
+const AECOL=()=>dark?'#d6a2e8':'#8e44ad';
+function aerialStHTML(i,j){const r=AER[i],x=r.st[j],p={lo:x[1],la:x[2]};
+  const sts=r.st.map((y,k)=>[y,k]).filter(([y])=>y[0]),pos=sts.findIndex(([,k])=>k===j),nb=[sts[pos-1],sts[pos+1]].filter(Boolean);
+  const near=G.map(o=>[o,dist(p,o)]).sort((a,b)=>a[1]-b[1]).slice(0,5);
+  const src=r.src==='n02'?'国土数値情報（鉄道データ）':'© OpenStreetMap contributors（ODbL）';
+  return `<div class="grip"></div><div class="top"><div><span class="kicker">${esc(r.k)}の駅${r.o?'・'+esc(r.o):''}</span><h2>${esc(x[0])}</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
+  <h3>乗り入れ路線（1）</h3><div class="chips"><button class="chip" data-aerl="${i}" style="--c:${AECOL()}"><i></i>${esc(r.n)}</button></div>
+  <h3>隣の駅（直線距離）</h3><ul class="rows"><li class="nb"><span class="ln" style="--c:${AECOL()}"><i></i>${esc(r.n)}</span><span class="nbs">${nb.length?nb.map(([y,k])=>`<button class="nbb" data-aers="${i},${k}">${esc(y[0])}<em>${fmt(dist(p,{lo:y[1],la:y[2]}))}</em></button>`).join(''):'<span class="empty">駅の情報がありません</span>'}</span></li></ul>
+  <h3>近くの鉄道の駅（直線距離）</h3><ul class="rows">${near.map(([o,d])=>`<li><button class="row" data-g="${o.i}"><span>${esc(o.n)}<small>${o.l.length}路線</small></span><em>${fmt(d)}</em></button></li>`).join('')}</ul>
+  <p class="note">試験的機能です。出典: ${src}。運行状況は各事業者の情報をご確認ください。</p>`}
+function selectAerialSt(i,j){const r=AER[i];if(!r||!r.st[j])return;state={g:null,line:null};AS={i,j};open(aerialStHTML(i,j));paint();
+  const sts=r.st.filter(y=>y[0]);let x0=180,y0=90,x1=-180,y1=-90;for(const [,x,y] of sts){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  map.fitBounds([[x0,y0],[x1,y1]],{padding:padding(),maxZoom:15,duration:reduced()?0:450})}
+function selectAerial(i){const r=AER[i];if(!r)return;state={g:null,line:null};AS={i,j:-1};open(aerialHTML(i));paint();
   let x0=180,y0=90,x1=-180,y1=-90;for(const [x,y] of r.c){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
   map.fitBounds([[x0,y0],[x1,y1]],{padding:padding(),maxZoom:16,duration:reduced()?0:450})}
 function lineHTML(li){const l=L[li],n=l.order.filter(g=>!G[g].o).length;
@@ -410,18 +427,29 @@ function lineHTML(li){const l=L[li],n=l.order.filter(g=>!G[g].o).length;
 function placeAttr(){const open=!sheet.classList.contains('off'),wide=innerWidth>=900;
   const el=mapEl.querySelector('.maplibregl-ctrl-bottom-right');el.style.bottom=open&&!wide?sheet.offsetHeight+'px':'';el.style.right=open&&wide?'408px':''}
 function open(html){sheet.innerHTML=html;sheet.scrollTop=0;sheet.classList.remove('off');placeAttr()}
-function select(i){state={g:i,line:null};open(stationHTML(i));paint();const ids=[i];G[i].l.forEach(li=>(L[li].nb.get(i)||[]).forEach(n=>ids.push(n)));fit(ids,.5)}
-function selectLine(li){state={g:null,line:li};open(lineHTML(li));paint();fit(L[li].order,.5)}
-function deselect(){state={g:null,line:null};sheet.classList.add('off');placeAttr();paint()}
+function select(i){AS={i:-1,j:-1};state={g:i,line:null};open(stationHTML(i));paint();const ids=[i];G[i].l.forEach(li=>(L[li].nb.get(i)||[]).forEach(n=>ids.push(n)));fit(ids,.5)}
+function selectLine(li){AS={i:-1,j:-1};state={g:null,line:li};open(lineHTML(li));paint();fit(L[li].order,.5)}
+function deselect(){AS={i:-1,j:-1};state={g:null,line:null};sheet.classList.add('off');placeAttr();paint()}
 function reset(){deselect();fit(allIds)}
 // 「このアプリについて」は地図を動かさずにシートで開く
-function showAbout(){state={g:null,line:null};open(aboutHTML());paint()}
+// 路線図の一覧（地域ごとの別アプリ）。地域を足したら、すべての路線図のこの表を同じように直す
+const MAPS=[['北海道','hokkaido-rosenzu','北海道全域'],['首都圏','shutoken-rosenzu','関東地方（1都6県）と山梨県'],['東京23区','tokyo-rosenzu','23区内の駅を詳しく'],
+  ['北陸','hokuriku-rosenzu','富山県・石川県・福井県'],['九州','kyushu-rosenzu','沖縄県を除く7県']];
+const ME='tokyo-rosenzu';
+function mapsHTML(){return `<div class="grip"></div><div class="top"><div><span class="kicker">地域を切り替える</span><h2>路線図の一覧</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
+  <ul class="rows">${MAPS.map(([n,r,d])=>r===ME?`<li><div class="row" aria-current="page"><span>${n}<small>${d}</small></span><em class="here">表示中</em></div></li>`
+    :`<li><a class="row" href="https://hitkose.github.io/${r}/"><span>${n}<small>${d}</small></span><em>開く ›</em></a></li>`).join('')}</ul>
+  <p class="note">それぞれ別のアプリです。お気に入りの駅や設定は、アプリごとに保存されます。</p>`}
+function showMaps(){AS={i:-1,j:-1};state={g:null,line:null};toggleSettings(false);open(mapsHTML());paint()}
+document.addEventListener('click',e=>{if(e.target.closest('[data-maps]')){e.preventDefault();showMaps()}});
+function showAbout(){AS={i:-1,j:-1};state={g:null,line:null};open(aboutHTML());paint()}
 document.addEventListener('click',e=>{const a=e.target.closest('[data-about],a[href="#about"]');if(!a)return;e.preventDefault();toggleSettings(false);showAbout()});
 addEventListener('resize',placeAttr);
 
 sheet.addEventListener('click',e=>{
   const f=e.target.closest('[data-fav]');if(f){const i=+f.dataset.fav;toggleFav(i);f.setAttribute('aria-pressed',isFav(i));f.textContent=isFav(i)?'★':'☆';return}
-  const ab=e.target.closest('[data-aer]');if(ab){map.easeTo({center:[+ab.dataset.lo,+ab.dataset.la],zoom:Math.max(map.getZoom(),15),duration:reduced()?0:450});return}
+  const as=e.target.closest('[data-aers]');if(as){const [i,j]=as.dataset.aers.split(',').map(Number);selectAerialSt(i,j);return}
+  const al=e.target.closest('[data-aerl]');if(al){selectAerial(+al.dataset.aerl);return}
   const b=e.target.closest('[data-g],[data-l],[data-x]');if(!b)return;
   if(b.dataset.g!==undefined)select(+b.dataset.g);else if(b.dataset.l!==undefined)selectLine(+b.dataset.l);else deselect()});
 document.getElementById('reset').addEventListener('click',()=>{q.value='';res.innerHTML='';reset()});
@@ -474,7 +502,7 @@ function hit(p){let best=null,bd=22;
   return f.length?f[0].properties.i:best}
 map.on('click',e=>{if(swallow){swallow=false;return}const g=hit(e.point);
   // 鉄道の駅がなければ、ロープウェイ・ケーブルカー（表示中のとき）の線・駅を探す
-  if(g===null&&pref.aerial==='on'){const p=e.point,f=map.queryRenderedFeatures([[p.x-8,p.y-8],[p.x+8,p.y+8]],{layers:['aerial-st','aerial-st-lab','aerial','aerial-lab']});if(f.length){selectAerial(f[0].properties.i);return}}
+  if(g===null&&pref.aerial==='on'){const p=e.point,f=map.queryRenderedFeatures([[p.x-8,p.y-8],[p.x+8,p.y+8]],{layers:['aerial-st','aerial-st-lab','aerial','aerial-lab']});if(f.length){const st=f.find(x=>x.layer.id.startsWith('aerial-st'));if(st)selectAerialSt(st.properties.i,st.properties.j);else selectAerial(f[0].properties.i);return}}
   if(g!==null)select(g);
   else if(innerWidth<900&&!sheet.classList.contains('off'))deselect();   // 地図はズームアウトしない（今の位置のまま）
 });
