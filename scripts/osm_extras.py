@@ -37,11 +37,14 @@ for p in sorted(glob.glob('data/raw/osm/[pf]*.json')):
     n=t.get('name:ja') or t.get('name') or ''
     # 表示しないもの: 駅構内・操車場の線路、遊園地などの乗り物、撤去・廃止されたもの
     if t.get('service') in ('yard','siding','spur','crossover') or re.search(r'番線|引上|機回|仕訳|仕業|着発|機待|荷役|側線|留置|入換',n): continue
-    if re.search(r'撤去|廃止|サイクリング|ジャングルクルーズ|マークトウェイン|スプラッシュ|ゴンドラ$|トランジット|カヌー|トムズ|セトラーズ|ヴェネツィアン',n): continue
+    if re.search(r'撤去|廃止|サイクリング|スカイサイクル|ジャングルクルーズ|マークトウェイン|スプラッシュ|ゴンドラ$|トランジット|カヌー|トムズ|セトラーズ|ヴェネツィアン',n): continue
     if any(t.get(k)=='yes' for k in ('disused','abandoned','amusement')) or t.get('leisure') or t.get('attraction'): continue
     c=[(g['lon'],g['lat']) for g in e['geometry']]
     if not any(BBOX[0]<x<BBOX[2] and BBOX[1]<y<BBOX[3] for x,y in c): continue
     seen.add(e['id'])
+    # 往復を1本の輪で描いた線（始点と終点が同じ）は、始点から最も遠い点までの片道にする（そのままだと間引きで長さ0になる）
+    if kind=='aerial' and len(c)>2 and c[0]==c[-1]:
+      k=max(range(len(c)),key=lambda k:(c[k][0]-c[0][0])**2+(c[k][1]-c[0][1])**2);c=c[:k+1]
     c=dp(c,0.0001)
     if kind=='aerial':
       out[kind].append({'n':n,'k':{'gondola':'ゴンドラ','mixed_lift':'ゴンドラ'}.get(t.get('aerialway'),'ロープウェイ'),'o':t.get('operator',''),'src':'osm','fun':t.get('railway')=='funicular','c':[[round(x,5),round(y,5)] for x,y in c]});continue
@@ -62,7 +65,10 @@ import urllib.request
 def _tile(lon,lat,z):
   n=2**z;x=(lon+180)/360*n;y=(1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n;return int(x),int(y)
 _gsi={}
-def gsi_stations(lon,lat,z=15):
+def gsi_stations(lon,lat,z=15,code=422):
+  """地理院の注記（code: 422 駅名、421 路線名）を [(文字, (経度,緯度))...] で返す"""
+  return [(t,q) for c,t,q in gsi_anno(lon,lat,z) if c==code]
+def gsi_anno(lon,lat,z=15):
   import mapbox_vector_tile as mvt
   x,y=_tile(lon,lat,z);key=(z,x,y)
   if key in _gsi: return _gsi[key]
@@ -76,10 +82,12 @@ def gsi_stations(lon,lat,z=15):
   t=mvt.decode(open(f,'rb').read());out=[]
   for ft in t.get('Anno',{}).get('features',[]):
     pr=ft['properties']
-    if pr.get('vt_code')==422 and pr.get('vt_text') and ft['geometry']['type']=='Point':
-      gx,gy=ft['geometry']['coordinates'];ext=t['Anno'].get('extent',4096);n=2**z
+    gt=ft['geometry']['type']
+    if pr.get('vt_code') in (421,422) and pr.get('vt_text') and gt in ('Point','LineString'):
+      # 路線名などの注記は文字の並びに沿った線のことがあるので、その中ほどの点を使う
+      gc=ft['geometry']['coordinates'];gx,gy=gc if gt=='Point' else gc[len(gc)//2];ext=t['Anno'].get('extent',4096);n=2**z
       lo=(x+gx/ext)/n*360-180;la=math.degrees(math.atan(math.sinh(math.pi*(1-2*(y+1-gy/ext)/n))))
-      out.append((pr['vt_text'],(lo,la)))
+      out.append((pr['vt_code'],pr['vt_text'],(lo,la)))
   _gsi[key]=out;return out
 RAILN={x['n'] for x in json.load(open('site/data.json',encoding='utf-8'))['G']}
 def ends(c):
@@ -97,7 +105,14 @@ def ends(c):
 aer=[]
 for r in out['aerial']:
   if r.get('fun'): continue   # OSM のケーブルカーは使わない（国土数値情報のものを使う）
-  r['st']=ends(r['c']);aer.append(r)
+  r['st']=ends(r['c'])
+  # OSM に名前がない線は、地理院地図の路線名の注記（vt_code 421。線から0.6km以内でロープウェイなどの名前）で補う
+  if not r['n']:
+    pts=r['c']+[[(r['c'][0][0]+r['c'][-1][0])/2,(r['c'][0][1]+r['c'][-1][1])/2]]
+    cand=[(min(km(q,v) for v in pts),t) for v in pts for t,q in gsi_stations(*v,code=421) if re.search(r'ロープウ|ロープウエ|ゴンドラ|ケーブル|索道',t)]
+    cand=[x for x in cand if x[0]<0.6]
+    if cand: r['n']=min(cand)[1]
+  aer.append(r)
 # ケーブルカー: 国土数値情報（鉄道）の鋼索鉄道（N02_001=13）。線形と駅（並び順つき）
 N=json.load(open('data/raw/N02-25_RailroadSection.geojson',encoding='utf-8'))['features']
 S=json.load(open('data/raw/N02-25_Station.geojson',encoding='utf-8'))['features']
