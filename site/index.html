@@ -433,8 +433,8 @@ function deselect(){AS={i:-1,j:-1};state={g:null,line:null};sheet.classList.add(
 function reset(){deselect();fit(allIds)}
 // 「このアプリについて」は地図を動かさずにシートで開く
 // 路線図の一覧（地域ごとの別アプリ）。地域を足したら、すべての路線図のこの表を同じように直す
-const MAPS=[['北海道','hokkaido-rosenzu','北海道全域'],['首都圏','shutoken-rosenzu','関東地方（1都6県）と山梨県'],['東京23区','tokyo-rosenzu','23区内の駅を詳しく'],
-  ['北陸','hokuriku-rosenzu','富山県・石川県・福井県'],['九州','kyushu-rosenzu','沖縄県を除く7県']];
+const MAPS=[['北海道','hokkaido-rosenzu','北海道全域'],['北東北','kitatohoku-rosenzu','青森県・岩手県・秋田県'],['南東北・新潟','minamitohoku-rosenzu','宮城県・山形県・福島県・新潟県'],['首都圏','shutoken-rosenzu','関東地方（1都6県）と山梨県'],['東京23区','tokyo-rosenzu','23区内の駅を詳しく'],
+  ['北陸','hokuriku-rosenzu','富山県・石川県・福井県'],['東海・長野','tokai-rosenzu','静岡県・愛知県・岐阜県・三重県・長野県'],['関西','kansai-rosenzu','滋賀県・京都府・大阪府・兵庫県・奈良県・和歌山県'],['中国地方','chugoku-rosenzu','鳥取県・島根県・岡山県・広島県・山口県'],['九州','kyushu-rosenzu','沖縄県を除く7県']];
 const ME='tokyo-rosenzu';
 function mapsHTML(){return `<div class="grip"></div><div class="top"><div><span class="kicker">地域を切り替える</span><h2>路線図の一覧</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
   <ul class="rows">${MAPS.map(([n,r,d])=>r===ME?`<li><div class="row" aria-current="page"><span>${n}<small>${d}</small></span><em class="here">表示中</em></div></li>`
